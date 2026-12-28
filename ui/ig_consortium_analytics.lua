@@ -804,7 +804,7 @@ local function createHeader(x, y, width)
     kr[4]:createText(t(2164) .. ": " .. fmtCrShort(view.playerMoneyCr), { halign = "center", color = colorOf("text_positive"), mouseOverText = t(2304) })
     kr[5]:setColSpan(2):createText(t(2110) .. ": " .. fmtCrShort(view.fundCr) .. "  |  C" .. tostring(view.cycle), { halign = "right", color = colorOf("transactionlog_graph_data"), mouseOverText = t(2305) })
 
-    if view.antitrustActive == 1 then
+    if view.antitrustActive == 1 and view.antitrustLeaderIsPlayer == 1 then
       local ar = htbl:addRow(false, { fixed = true, bgColor = { r = 90, g = 25, b = 15, a = 86, glow = 0 } })
       ar[1]:setColSpan(6):createText(tf(1827, view.antitrustSurchargePct), { halign = "center", color = colorOf("text_negative") })
     end
@@ -1399,18 +1399,26 @@ local function renderPortfolioTab(x, y, width, height)
     addNoticeRow(fTbl, 3, t(1637), colorOf("text_warning"))
   else
     local loanPrinc = num(p.loanPrincipalCr, 0)
+    local loanAllow = (num(p.loanAllowed, 1) == 1)
+    local pRating = tostring(p.playerRating or "A")
+    local maxLtv = num(p.maxLtvPct, 50)
     if loanPrinc <= 0 then
       local r1 = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
-      r1[1]:setColSpan(3):createText(tf(1621, fmtCrNoUnit(p.maxLoanCr)), { wordwrap = true, mouseOverText = t(2325) })
+      if loanAllow then
+        r1[1]:setColSpan(3):createText(tf(1621, fmtCrNoUnit(p.maxLoanCr), pRating, fmtNum(p.offerRatePct or 2.0, 1), maxLtv), { wordwrap = true, mouseOverText = t(2325) })
+      else
+        r1[1]:setColSpan(3):createText(tf(1642, pRating), { wordwrap = true, color = colorOf("text_negative"), mouseOverText = t(2325) })
+      end
       local br = fTbl:addRow(true, {})
-      br[1]:setColSpan(2):createButton({ active = (num(p.loan25Cr, 0) >= 500000), mouseOverText = t(2325) }):setText(tf(1623, fmtCrNoUnit(p.loan25Cr)), { halign = "center" })
+      br[1]:setColSpan(2):createButton({ active = (loanAllow and num(p.loan25Cr, 0) >= 500000), mouseOverText = t(2325) }):setText(tf(1623, fmtCrNoUnit(p.loan25Cr)), { halign = "center" })
       br[1].handlers.onClick = function() emitCmd("Cmd_TakeLoan", 25) end
-      br[3]:createButton({ active = (num(p.loan50Cr, 0) >= 500000), mouseOverText = t(2325) }):setText(tf(1624, fmtCrNoUnit(p.loan50Cr)), { halign = "center" })
-      br[3].handlers.onClick = function() emitCmd("Cmd_TakeLoan", 50) end
+      br[3]:createButton({ active = (loanAllow and num(p.loan50Cr, 0) >= 500000), mouseOverText = t(2325) }):setText(tf(1624, maxLtv, fmtCrNoUnit(p.loan50Cr)), { halign = "center" })
+      br[3].handlers.onClick = function() emitCmd("Cmd_TakeLoan", maxLtv) end
     else
       local r1 = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
-      r1[1]:setColSpan(3):createText(tf(1622, fmtCrNoUnit(loanPrinc), fmtNum(p.loanRatePct or 2.5, 1), num(p.loanCyclesLeft, 0)), { color = colorOf("text_warning"), mouseOverText = t(2325) })
+      r1[1]:setColSpan(3):createText(tf(1622, fmtCrNoUnit(loanPrinc), fmtNum(p.loanRatePct or 2.0, 1), num(p.loanCyclesLeft, 0)), { color = colorOf("text_warning"), mouseOverText = t(2325) })
       local covPct = num(p.covPct, 0)
+      local ltvPct = num(p.ltvPct, 0)
       local covTxt = tf(2141, covPct)
       local barR = fTbl:addRow(false, {})
       barR[1]:setColSpan(3):createStatusBar({
@@ -1424,6 +1432,9 @@ local function renderPortfolioTab(x, y, width, height)
         mouseOverText = covTxt,
       })
       addNoticeRow(fTbl, 3, covTxt, (covPct >= 125) and colorOf("text_positive") or colorOf("text_negative"))
+      if ltvPct > 80 then
+        addNoticeRow(fTbl, 3, tf(1644, ltvPct), colorOf("text_negative"))
+      end
       local halfDebt = math.floor(loanPrinc / 2)
       local br = fTbl:addRow(true, {})
       br[1]:setColSpan(2):createButton({ active = (view.playerMoneyCr >= halfDebt) }):setText(tf(1625, fmtCrNoUnit(halfDebt)), { halign = "center" })
@@ -1443,8 +1454,12 @@ local function renderPortfolioTab(x, y, width, height)
     bb[1].handlers.onClick = function() emitCmd("Cmd_BuyBond", "5") end
     bb[2]:createButton({ active = (bondRoom > 0 and view.playerMoneyCr >= math.min(25000000, bondRoom)), mouseOverText = t(2326) }):setText(t(1629), { halign = "center" })
     bb[2].handlers.onClick = function() emitCmd("Cmd_BuyBond", "25") end
-    bb[3]:createButton({ active = (bd > 0 and view.fundCr > 0), mouseOverText = t(2326) }):setText(tf(1630, fmtCrNoUnit(bd)), { halign = "center" })
+    bb[3]:createButton({ active = (bd > 0 and num(p.redeemAvailCr, 0) > 0), mouseOverText = t(2326) }):setText(tf(1630, fmtCrNoUnit(bd)), { halign = "center" })
     bb[3].handlers.onClick = function() emitCmd("Cmd_RedeemBonds", "") end
+  end
+
+  if num(p.divArrearsToPlayerCr, 0) > 0 then
+    addNoticeRow(fTbl, 3, tf(1645, fmtCrNoUnit(p.divArrearsToPlayerCr)), colorOf("text_warning"))
   end
 
   local divRow = fTbl:addRow(false, {})

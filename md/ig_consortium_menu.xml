@@ -346,7 +346,7 @@
         ]"/>
 
         <!-- Antitrust Alert Banner -->
-        <do_if value="global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive">
+        <do_if value="global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive and global.$IG_CON.$AntitrustLeader == faction.player">
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1827}.[global.$IG_CON.$AntitrustSurchargePct]]"/>
         </do_if>
@@ -636,8 +636,8 @@
 
               <!-- 90%+ Takeover -->
               <set_value name="$TakeFeeBase" exact="[$r.$Val, $r.$BaseVal].max"/>
-              <set_value name="$TakeFeePct" exact="[[100 - $r.$PlayerPct, 10].min, 0].max + 5"/>
-              <set_value name="$TakeFee" exact="($TakeFeeBase * $TakeFeePct) / 100"/>
+              <set_value name="$TakeRemEq" exact="[100 - $r.$PlayerPct, 0].max"/>
+              <set_value name="$TakeFee" exact="(($TakeFeeBase * $TakeRemEq * 115) / 10000) + (($TakeFeeBase * 5) / 100)"/>
               <set_value name="$AtBlocked" exact="(global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive and global.$IG_CON.$AntitrustLeader == faction.player)"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1509}.[($TakeFee / 1Cr)i]]"/>
@@ -660,8 +660,9 @@
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = table[$Station = $st, $Pct = 30], $text = table[$text = {998422, 1604}, $halign = 'center'], $onClick = OnLaunchIPO]"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = $st, $text = table[$text = {998422, 1605}, $halign = 'center'], $onClick = OnListAuction]"/>
               <do_if value="$r.$IpoPct gt 0">
-                <set_value name="$BbUnit" exact="[$r.$PricePerPct, $r.$BaseVal / 100].max"/>
-                <set_value name="$BbBase" exact="($BbUnit * 10 * 112) / 100"/>
+                <set_value name="$IssFM" exact="if $r.$IpoIssuePrice? then $r.$IpoIssuePrice else 0Cr"/>
+                <set_value name="$BbUnit" exact="if $r.$IpoPct le 10 then [$r.$PricePerPct, $r.$BaseVal / 100, $IssFM].max else [$r.$PricePerPct, $r.$BaseVal / 100].max"/>
+                <set_value name="$BbBase" exact="($BbUnit * 10 * 115) / 100"/>
                 <set_value name="$BbCost" exact="$BbBase + (($BbBase * global.$IG_CON_Cfg.$ClearingFeePct) / 100)"/>
                 <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
                 <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1610}.[$r.$IpoPct]]"/>
@@ -743,25 +744,37 @@
                 <set_value name="$BondLiabM" operation="add" exact="global.$IG_CON.$Factions.{$bfM}.$NpcBondsPrincipal"/>
               </do_if>
             </do_all>
-            <set_value name="$FreeFundM" exact="[global.$IG_CON.$GuaranteeFund - $BondLiabM, 0Cr].max"/>
-            <set_value name="$MaxLoan" exact="[$UnfrozenVal / 2, $FreeFundM / 2].min"/>
+            <set_value name="$BondReqResM" exact="($BondLiabM * 25) / 100"/>
+            <set_value name="$HeldDepM" exact="if global.$IG_CON.$PlayerDepositHeld? then global.$IG_CON.$PlayerDepositHeld else 0Cr"/>
+            <set_value name="$FreeFundM" exact="[global.$IG_CON.$GuaranteeFund - $BondLiabM - $HeldDepM, 0Cr].max"/>
+            <set_value name="$LoanableFundM" exact="[global.$IG_CON.$GuaranteeFund - $BondReqResM - $HeldDepM, 0Cr].max"/>
+            <set_value name="$PlayerBondM" exact="if (global.$IG_CON.$Bonds? and global.$IG_CON.$Bonds.$Principal gt 0Cr) then global.$IG_CON.$Bonds.$Principal else 0Cr"/>
+            <set_value name="$OtherBondsM" exact="[$BondLiabM - $PlayerBondM, 0Cr].max"/>
+            <set_value name="$RedeemAvailM" exact="[global.$IG_CON.$GuaranteeFund - $HeldDepM - (($OtherBondsM * 25) / 100), 0Cr].max"/>
+            <set_value name="$LoanRatM" exact="if global.$IG_CON.$Factions.{faction.player}? and global.$IG_CON.$Factions.{faction.player}.$CreditRating? then global.$IG_CON.$Factions.{faction.player}.$CreditRating else 'A'"/>
+            <set_value name="$LoanAllowM" exact="($LoanRatM != 'CCC' and $LoanRatM != 'D')"/>
+            <set_value name="$OfferBpsM" exact="if $LoanRatM == 'AAA' then 120 else (if $LoanRatM == 'AA' then 160 else (if $LoanRatM == 'A' then 200 else (if $LoanRatM == 'BBB' then 280 else (if $LoanRatM == 'BB' then 380 else (if $LoanRatM == 'B' then 520 else 0)))))"/>
+            <set_value name="$MaxLtvM" exact="if $LoanRatM == 'AAA' then 60 else (if $LoanRatM == 'AA' then 55 else (if $LoanRatM == 'A' then 50 else (if $LoanRatM == 'BBB' then 45 else (if $LoanRatM == 'BB' then 35 else (if $LoanRatM == 'B' then 25 else 0)))))"/>
+            <set_value name="$MaxLoan" exact="if $LoanAllowM then [($UnfrozenVal * $MaxLtvM) / 100, $LoanableFundM / 2].min else 0Cr"/>
             <set_value name="$Loan" exact="global.$IG_CON.$Loan"/>
             <set_value name="$Bonds" exact="global.$IG_CON.$Bonds"/>
-            <set_value name="$RateBpsM" exact="if $Loan.$RateBps? then $Loan.$RateBps else 250"/>
+            <set_value name="$RateBpsM" exact="if $Loan.$RateBps? then $Loan.$RateBps else $OfferBpsM"/>
             <set_value name="$RateIntM" exact="($RateBpsM / 100)i"/>
             <set_value name="$RateStrM" exact="$RateIntM + '.' + (($RateBpsM - ($RateIntM * 100)) / 10)i"/>
+            <set_value name="$OffIntM" exact="($OfferBpsM / 100)i"/>
+            <set_value name="$OffStrM" exact="$OffIntM + '.' + (($OfferBpsM - ($OffIntM * 100)) / 10)i"/>
             <set_value name="$CoupBpsM" exact="if $Bonds.$CouponBps? then $Bonds.$CouponBps else 40"/>
             <set_value name="$CoupIntM" exact="($CoupBpsM / 100)i"/>
             <set_value name="$CoupStrM" exact="$CoupIntM + '.' + (($CoupBpsM - ($CoupIntM * 100)) / 10)i"/>
 
             <do_if value="$Loan.$Principal le 0Cr">
               <set_value name="$Loan25" exact="[($UnfrozenVal * 25) / 100, $MaxLoan].min"/>
-              <set_value name="$Loan50" exact="[($UnfrozenVal * 50) / 100, $MaxLoan].min"/>
+              <set_value name="$Loan50" exact="[($UnfrozenVal * $MaxLtvM) / 100, $MaxLoan].min"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
-              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1621}.[($MaxLoan / 1Cr)i]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = if $LoanAllowM then {998422, 1621}.[($MaxLoan / 1Cr)i, $LoanRatM, $OffStrM, $MaxLtvM] else {998422, 1642}.[$LoanRatM]]"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
-              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $active = ($Loan25 ge 500000Cr), $echo = 25, $text = table[$text = {998422, 1623}.[($Loan25 / 1Cr)i], $halign = 'center'], $onClick = OnTakeLoan]"/>
-              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $active = ($Loan50 ge 500000Cr), $echo = 50, $text = table[$text = {998422, 1624}.[($Loan50 / 1Cr)i], $halign = 'center'], $onClick = OnTakeLoan]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $active = ($LoanAllowM and $Loan25 ge 500000Cr), $echo = 25, $text = table[$text = {998422, 1623}.[($Loan25 / 1Cr)i], $halign = 'center'], $onClick = OnTakeLoan]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $active = ($LoanAllowM and $Loan50 ge 500000Cr), $echo = $MaxLtvM, $text = table[$text = {998422, 1624}.[$MaxLtvM, ($Loan50 / 1Cr)i], $halign = 'center'], $onClick = OnTakeLoan]"/>
             </do_if>
             <do_else>
               <set_value name="$HalfDebt" exact="$Loan.$Principal / 2"/>
@@ -794,7 +807,7 @@
             <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
             <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = ($Bonds.$Principal lt 40000000Cr and player.money ge [5000000Cr, 40000000Cr - $Bonds.$Principal].min), $echo = 5000000Cr, $text = table[$text = {998422, 1628}, $halign = 'center'], $onClick = OnBuyBond]"/>
             <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = ($Bonds.$Principal lt 40000000Cr and player.money ge [25000000Cr, 40000000Cr - $Bonds.$Principal].min), $echo = 25000000Cr, $text = table[$text = {998422, 1629}, $halign = 'center'], $onClick = OnBuyBond]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = ($Bonds.$Principal gt 0Cr and global.$IG_CON.$GuaranteeFund gt 0Cr), $text = table[$text = {998422, 1630}.[($Bonds.$Principal / 1Cr)i], $halign = 'center'], $onClick = OnRedeemBonds]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = ($Bonds.$Principal gt 0Cr and $RedeemAvailM gt 0Cr), $text = table[$text = {998422, 1630}.[($Bonds.$Principal / 1Cr)i], $halign = 'center'], $onClick = OnRedeemBonds]"/>
           </do_else>
 
           <!-- Player stations for IPO / Auction -->
@@ -1035,7 +1048,10 @@
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = $fr.$InfluencePct + '% (' + $fr.$Influence + ')']"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = $sTxt, $mouseOverText = $bTxt]"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = $vTxt + (if $c.$Lobbied.{$f}? then ' [' + {998422, 1828} + ']' else '')]"/>
-              <do_if value="$c.$Active and $f != faction.player and not $c.$Lobbied.{$f}? and not $fr.$WarWithPlayer and $fr.$SanctionedCycles le 0">
+              <set_value name="$DesP" exact="if $c.$PlayerVote != 0 then $c.$PlayerVote else 1"/>
+              <set_value name="$cStOwn" exact="if ($c.$TargetStation != null and $c.$TargetStation.exists) then $c.$TargetStation.owner else null"/>
+              <set_value name="$MenuLobConflict" exact="($DesP == 1 and ($c.$Type == 'sanctions' or $c.$Type == 'expulsion' or $c.$Type == 'auction') and ($c.$TargetFaction == $f or $cStOwn == $f)) or ($DesP == -1 and ((($c.$Type == 'tariff' or $c.$Type == 'defense') and $c.$TargetFaction == $f) or ($c.$Type == 'subsidy' and $c.$TargetSector != null and $c.$TargetSector.owner == $f))) or ($DesP == 1 and $c.$Type == 'admission' and $c.$TargetFaction != null and ($f.hasrelation.enemy.{$c.$TargetFaction} or $c.$TargetFaction.hasrelation.enemy.{$f}))"/>
+              <do_if value="$c.$Active and global.$IG_CON.$PlayerMember and global.$IG_CON.$PlayerInfluencePct ge 5 and $f != faction.player and not $c.$Lobbied.{$f}? and not $fr.$WarWithPlayer and $fr.$SanctionedCycles le 0 and not $MenuLobConflict and (not $c.$Votes.{$f}? or $c.$Votes.{$f} != $DesP)">
                 <set_value name="$LobbyCost" exact="[($fr.$Influence * 15000Cr), 250000Cr].max"/>
                 <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $f, $text = table[$text = {998422, 1834}.[($LobbyCost / 1Cr)i], $halign = 'center'], $onClick = OnLobbyFaction]"/>
               </do_if>
