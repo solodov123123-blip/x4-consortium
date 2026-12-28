@@ -1,4 +1,4 @@
--- Consortium (ig_consortium) Unified Native X4 Helper UI (v0.7.0)
+-- Consortium (ig_consortium) Unified Native X4 Helper UI (v0.7.3)
 -- Combines the full Consortium Terminal (Exchange, Portfolio/IPO, Senate,
 -- Auctions/Tenders, Settings) and all 4 Analytics & Charts sub-tabs
 -- (Macro & Fund, Influence Race, Station Dynamics, Cross-Holdings Network)
@@ -11,13 +11,13 @@ if okFfi and ffi then
   pcall(ffi.cdef, [[
     typedef uint64_t UniverseID;
     UniverseID GetPlayerID(void);
-    void SetFocusMapComponent(UniverseID holomapid, UniverseID componentid, bool resetplayerzoom);
   ]])
 end
 
 local PAGE = 998422
 local BB_UI = "$IG_CON_UI"
 local BB_ANALYTICS = "$IG_CON_Analytics"
+local TOP_LEVEL_ID = "ig_consortium"
 
 local config = {
   infoLayer = 4,
@@ -30,7 +30,9 @@ local MAIN_TABS = {
   { id = "council",   icon = "mapst_diplomacy",     textId = 1103 },
   { id = "auctions",  icon = "mapst_mission_offers",textId = 1104 },
   { id = "analytics", icon = "mapst_information",   textId = 2101 },
+  { id = "news",      icon = "mapst_events",        textId = 1106 },
   { id = "settings",  icon = "menu_options",        textId = 1105 },
+  { id = "guide",     icon = "menu_questionmark",   textId = 1107 },
 }
 
 local ANALYTICS_TABS = {
@@ -56,6 +58,7 @@ local menu = {
   view = nil,
   infoFrame = nil,
   selectedStationKey = "",
+  newsFilter = "all",
   hiddenMacro = {},
   selectedMembers = nil,
   refreshQueued = false,
@@ -64,6 +67,7 @@ local menu = {
 local state = {
   playerId = 0,
   isV9 = true,
+  showTopLevelBtn = true,
 }
 
 -- ---------------------------------------------------------------------------
@@ -226,20 +230,6 @@ local function rowHApprox()
   return math.max(18, Helper.scaleY(Helper.standardTextHeight) + Helper.borderSize)
 end
 
-local function selectOnMap(id64, tries)
-  local map = (Helper and type(Helper.getMenu) == "function") and Helper.getMenu("MapMenu") or nil
-  if map ~= nil and map.shown and map.holomap ~= nil and map.holomap ~= 0 then
-    if type(map.addSelectedComponent) == "function" then
-      pcall(map.addSelectedComponent, id64)
-    end
-    if C ~= nil then
-      pcall(function() C.SetFocusMapComponent(map.holomap, id64, true) end)
-    end
-  elseif tries > 0 and Helper and type(Helper.addDelayedOneTimeCallbackOnUpdate) == "function" and type(getElapsedTime) == "function" then
-    Helper.addDelayedOneTimeCallbackOnUpdate(function() selectOnMap(id64, tries - 1) end, false, getElapsedTime() + 0.08)
-  end
-end
-
 local function showStationOnMap(comp)
   if comp == nil then return end
   if type(ConvertIDTo64Bit) ~= "function" then return end
@@ -249,11 +239,9 @@ local function showStationOnMap(comp)
     local okVal, valid = pcall(IsValidComponent, id64)
     if not okVal or not valid then return end
   end
-  Helper.closeMenuAndOpenNewMenu(menu, "MapMenu", { 0, 0, true, id64 })
+  local luaId = (type(ConvertStringToLuaID) == "function") and ConvertStringToLuaID(tostring(id64)) or comp
+  Helper.closeMenuAndOpenNewMenu(menu, "MapMenu", { 0, 0, true, luaId })
   menu.cleanup()
-  if Helper and type(Helper.addDelayedOneTimeCallbackOnUpdate) == "function" and type(getElapsedTime) == "function" then
-    Helper.addDelayedOneTimeCallbackOnUpdate(function() selectOnMap(id64, 15) end, false, getElapsedTime() + 0.08)
-  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -430,6 +418,90 @@ local function resolvePlayerId()
   return state.playerId
 end
 
+local function countVisibleTopLevel()
+  if not (Helper and type(Helper.topLevelMenus) == "table" and type(Helper.checkTopLevelConditions) == "function") then
+    return 0
+  end
+  local shown = 0
+  for _, entry in ipairs(Helper.topLevelMenus) do
+    local ok, vis = pcall(Helper.checkTopLevelConditions, entry)
+    if ok and vis then
+      shown = shown + 1
+    end
+  end
+  return shown
+end
+
+-- Vanilla Helper.createTopLevelTab builds a single row of (shown + 2) columns;
+-- exceeding Helper.maxTableCols crashes top-level menus unless scrolling is enabled.
+local function ensureTopLevelOverflowSafe()
+  local cfg = Helper and Helper.topLevelConfig or nil
+  if not cfg then return end
+  local maxShown = (Helper.maxTableCols or 13) - 2
+  local shown = countVisibleTopLevel()
+  if shown > maxShown then
+    if not cfg.scrolling then
+      cfg.scrolling = true
+      cfg.igConsortiumScrolling = true
+    end
+  elseif cfg.igConsortiumScrolling then
+    cfg.scrolling = false
+    cfg.igConsortiumScrolling = nil
+  end
+end
+
+local function registerTopLevelEntry()
+  if not (Helper and type(Helper.topLevelMenus) == "table") then
+    return false
+  end
+  local list = Helper.topLevelMenus
+  local pos = #list + 1
+  for i, entry in ipairs(list) do
+    if entry.id == TOP_LEVEL_ID then
+      ensureTopLevelOverflowSafe()
+      return true
+    end
+    if entry.id == "map" then
+      pos = i + 1
+    end
+  end
+  table.insert(list, pos, {
+    id = TOP_LEVEL_ID,
+    name = t(1001),
+    icon = "mapst_embassyaction",
+    shortcut = "",
+    menu = menu.name,
+    helpOverlayID = "toplevel_ig_consortium",
+    helpOverlayText = t(1920),
+    param = { 0, 0, "toplevel" },
+  })
+  ensureTopLevelOverflowSafe()
+  return true
+end
+
+local function unregisterTopLevelEntry()
+  if not (Helper and type(Helper.topLevelMenus) == "table") then
+    return false
+  end
+  local list = Helper.topLevelMenus
+  for i = #list, 1, -1 do
+    if list[i].id == TOP_LEVEL_ID then
+      table.remove(list, i)
+    end
+  end
+  ensureTopLevelOverflowSafe()
+  return true
+end
+
+local function applyTopLevelToggle(show)
+  state.showTopLevelBtn = show and true or false
+  if state.showTopLevelBtn then
+    pcall(registerTopLevelEntry)
+  else
+    pcall(unregisterTopLevelEntry)
+  end
+end
+
 local function loadSnapshot()
   resolvePlayerId()
   if state.playerId == 0 or type(GetNPCBlackboard) ~= "function" then
@@ -486,6 +558,7 @@ local function loadSnapshot()
     warShock = num(raw.warShock, 1),
     antitrustEnabled = num(raw.antitrustEnabled, 1),
     useSimpleFallback = num(raw.useSimpleFallback, 0),
+    showTopLevelBtn = num(raw.showTopLevelBtn, 1),
     bridgeStatus = tostring(raw.bridgeStatus or "pending"),
     filter = tostring(raw.filter or "all"),
     factionFilterId = tostring(raw.factionFilterId or ""),
@@ -509,9 +582,28 @@ local function loadSnapshot()
     macroHist = {},
     edges = {},
     wars = {},
+    newsFeed = {},
     analyticsStations = {},
     selectedAnalyticsStationKey = tostring(raw.selectedAnalyticsStationKey or raw.selectedStationKey or ""),
   }
+
+  local wantTop = (view.showTopLevelBtn == 1)
+  if wantTop ~= state.showTopLevelBtn then
+    applyTopLevelToggle(wantTop)
+  end
+
+  for _, n in ipairs(raw.newsFeed or {}) do
+    view.newsFeed[#view.newsFeed + 1] = {
+      cycle = num(n.cycle, 0),
+      tone = tostring(n.tone or "neutral"),
+      cat = tostring(n.cat or "price"),
+      text = tostring(n.text or ""),
+      stationKey = tostring(n.stationKey or ""),
+      stationName = tostring(n.stationName or ""),
+      deltaPct = num(n.deltaPct, 0),
+      comp = n.comp,
+    }
+  end
 
   for _, st in ipairs(raw.exchangeStations or {}) do
     view.exchangeStations[#view.exchangeStations + 1] = st
@@ -648,21 +740,24 @@ local function createIconRail(x, y, railW)
     width = railW,
     reserveScrollBar = false,
     highlightMode = "off",
+    borderEnabled = false,
   })
   local btnH = math.max(36, railW)
   for _, tb in ipairs(MAIN_TABS) do
     local isAct = (menu.tab == tb.id)
-    local row = rtbl:addRow(true, { fixed = true })
+    local row = rtbl:addRow(true, { fixed = true, bgColor = colorOf("row_background_blue") })
     row[1]:createButton({
       width = railW - 2,
       height = btnH,
       scaling = false,
-      bgColor = isAct and colorOf("button_background_active") or colorOf("button_background_default"),
+      bgColor = isAct and colorOf("row_background_selected") or colorOf("row_title_background"),
       mouseOverText = t(tb.textId),
     }):setIcon(tb.icon, { width = btnH - 8, height = btnH - 8, x = 4, y = 4, scaling = false })
     row[1].handlers.onClick = function()
       menu.tab = tb.id
-      emitCmd("Cmd_SwitchTab", tb.id)
+      if tb.id ~= "guide" then
+        emitCmd("Cmd_SwitchTab", tb.id)
+      end
       menu.createFrame()
     end
   end
@@ -703,11 +798,11 @@ local function createHeader(x, y, width)
   local kr = htbl:addRow(false, { fixed = true, bgColor = colorOf("row_background_unselectable") })
   if view then
     local memCol = (view.playerMember == 1) and colorOf("text_positive") or colorOf("text_warning")
-    kr[1]:createText(view.tierText .. "  (" .. view.playerStatusText .. ")", { halign = "left", color = memCol })
-    kr[2]:createText(t(2166) .. ": " .. tostring(view.playerInfPct) .. "% (#" .. tostring(view.playerRank) .. ")", { halign = "center", color = colorOf("graph_data_5") })
-    kr[3]:createText(t(2165) .. ": " .. fmtCrShort(view.portfolioCr), { halign = "center", color = colorOf("graph_data_4") })
-    kr[4]:createText(t(2164) .. ": " .. fmtCrShort(view.playerMoneyCr), { halign = "center", color = colorOf("text_positive") })
-    kr[5]:setColSpan(2):createText(t(2110) .. ": " .. fmtCrShort(view.fundCr) .. "  |  C" .. tostring(view.cycle), { halign = "right", color = colorOf("transactionlog_graph_data") })
+    kr[1]:createText(view.tierText .. "  (" .. view.playerStatusText .. ")", { halign = "left", color = memCol, mouseOverText = t(2301) })
+    kr[2]:createText(t(2166) .. ": " .. tostring(view.playerInfPct) .. "% (#" .. tostring(view.playerRank) .. ")", { halign = "center", color = colorOf("graph_data_5"), mouseOverText = t(2302) })
+    kr[3]:createText(t(2165) .. ": " .. fmtCrShort(view.portfolioCr), { halign = "center", color = colorOf("graph_data_4"), mouseOverText = t(2303) })
+    kr[4]:createText(t(2164) .. ": " .. fmtCrShort(view.playerMoneyCr), { halign = "center", color = colorOf("text_positive"), mouseOverText = t(2304) })
+    kr[5]:setColSpan(2):createText(t(2110) .. ": " .. fmtCrShort(view.fundCr) .. "  |  C" .. tostring(view.cycle), { halign = "right", color = colorOf("transactionlog_graph_data"), mouseOverText = t(2305) })
 
     if view.antitrustActive == 1 then
       local ar = htbl:addRow(false, { fixed = true, bgColor = { r = 90, g = 25, b = 15, a = 86, glow = 0 } })
@@ -856,10 +951,11 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
     addNoticeRow(tbl, 6, tf(1420, tostring(s.ownerName or "?"), num(s.sanctions, 0)), colorOf("text_warning"))
   end
 
+  local actionBtnH = Helper.scaleY(Helper.standardTextHeight) + Helper.scaleY(6)
   local ownerCol = factionColor(tostring(s.ownerId or ""), 1)
   local r1 = tbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
   r1[1]:setColSpan(4):createText(tf(1402, tostring(s.ownerName or "?"), tostring(s.rating or "A"), tostring(s.sector or "?")), { color = ownerCol })
-  r1[5]:setColSpan(2):createText(t(1337) .. ": " .. tostring(s.freeFloat or 0) .. "%", { halign = "right", color = ratingColor(tostring(s.rating or "A")) })
+  r1[5]:setColSpan(2):createText(t(1337) .. ": " .. tostring(s.freeFloat or 0) .. "%", { halign = "right", color = ratingColor(tostring(s.rating or "A")), mouseOverText = t(2310) })
 
   -- Ownership StatusBar
   local pPct = num(s.playerPct, 0)
@@ -893,7 +989,7 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
 
   local peTxt = (num(s.pe, 0) > 0) and tostring(num(s.pe, 0)) or "-"
   local v3 = tbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
-  v3[1]:setColSpan(6):createText(tf(1439, peTxt, num(s.marketMult, 100), num(s.freeFloat, 0)), { halign = "center" })
+  v3[1]:setColSpan(6):createText(tf(1439, peTxt, num(s.marketMult, 100), num(s.freeFloat, 0)), { halign = "center", mouseOverText = t(2311) })
 
   -- Named State Shareholders
   if type(s.npcHolders) == "table" and #s.npcHolders > 0 then
@@ -929,20 +1025,27 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
 
     -- Buy / Sell buttons
     local buyBlock = num(s.buyBlock, view.shareStep)
-    local canBuy = (not isFrozen and num(s.freeFloat, 0) > 0)
-    local canSell = (not isFrozen and pPct > 0)
+    local isOnAuc = (num(s.onAuction, 0) == 1)
+    local canBuy = (not isFrozen and not isOnAuc and num(s.freeFloat, 0) > 0)
+    local canSell = (not isFrozen and not isOnAuc and pPct > 0)
     local actRow = tbl:addRow(true, {})
     actRow[1]:setColSpan(3):createButton({
       active = canBuy,
+      height = actionBtnH,
+      scaling = false,
+      mouseOverText = t(2312),
       bgColor = canBuy and { r = 28, g = 92, b = 52, a = 90, glow = 0 } or colorOf("button_background_inactive"),
-    }):setText(tf(1407, buyBlock, fmtCrNoUnit(s.buyCostCr)), { halign = "center" })
+    }):setText(tf(1407, buyBlock, fmtCrNoUnit(s.buyCostCr)), { halign = "center", scaling = true })
     actRow[1].handlers.onClick = function()
       emitCmd("Cmd_BuySelected", buyBlock)
     end
     actRow[4]:setColSpan(3):createButton({
       active = canSell,
+      height = actionBtnH,
+      scaling = false,
+      mouseOverText = t(2313),
       bgColor = canSell and { r = 110, g = 45, b = 32, a = 90, glow = 0 } or colorOf("button_background_inactive"),
-    }):setText(tf(1408, view.shareStep, fmtCrNoUnit(s.sellRevCr)), { halign = "center" })
+    }):setText(tf(1408, view.shareStep, fmtCrNoUnit(s.sellRevCr)), { halign = "center", scaling = true })
     actRow[4].handlers.onClick = function()
       emitCmd("Cmd_SellSelected", view.shareStep)
     end
@@ -952,15 +1055,15 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
     addSectionHeader(tbl, 6, t(2171), "row_title_background")
     if pPct >= 50 and not isFrozen then
       local m1 = tbl:addRow(true, {})
-      m1[1]:setColSpan(3):createButton({ bgColor = (mode == "balanced") and colorOf("button_background_active") or colorOf("button_background_default") }):setText(t(1502), { halign = "center" })
+      m1[1]:setColSpan(3):createButton({ height = actionBtnH, scaling = false, mouseOverText = t(2314), bgColor = (mode == "balanced") and colorOf("row_background_selected") or colorOf("button_background_default") }):setText(t(1502), { halign = "center", scaling = true })
       m1[1].handlers.onClick = function() emitCmd("Cmd_SetMode", "balanced") end
-      m1[4]:setColSpan(3):createButton({ bgColor = (mode == "sales") and colorOf("button_background_active") or colorOf("button_background_default") }):setText(t(1503), { halign = "center" })
+      m1[4]:setColSpan(3):createButton({ height = actionBtnH, scaling = false, mouseOverText = t(2315), bgColor = (mode == "sales") and colorOf("row_background_selected") or colorOf("button_background_default") }):setText(t(1503), { halign = "center", scaling = true })
       m1[4].handlers.onClick = function() emitCmd("Cmd_SetMode", "sales") end
 
       local m2 = tbl:addRow(true, {})
-      m2[1]:setColSpan(3):createButton({ bgColor = (mode == "supply") and colorOf("button_background_active") or colorOf("button_background_default") }):setText(t(1504), { halign = "center" })
+      m2[1]:setColSpan(3):createButton({ height = actionBtnH, scaling = false, mouseOverText = t(2316), bgColor = (mode == "supply") and colorOf("row_background_selected") or colorOf("button_background_default") }):setText(t(1504), { halign = "center", scaling = true })
       m2[1].handlers.onClick = function() emitCmd("Cmd_SetMode", "supply") end
-      m2[4]:setColSpan(3):createButton({ bgColor = (mode == "defense_repair") and colorOf("button_background_active") or colorOf("button_background_default") }):setText(t(1505), { halign = "center" })
+      m2[4]:setColSpan(3):createButton({ height = actionBtnH, scaling = false, mouseOverText = t(2317), bgColor = (mode == "defense_repair") and colorOf("row_background_selected") or colorOf("button_background_default") }):setText(t(1505), { halign = "center", scaling = true })
       m2[4].handlers.onClick = function() emitCmd("Cmd_SetMode", "defense_repair") end
     else
       local mTxtId = 1513
@@ -974,30 +1077,30 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
     local tkRow = tbl:addRow(true, {})
     tkRow[1]:setColSpan(3):createText(tf(1509, fmtCrNoUnit(s.takeFeeCr)))
     local canAcq = (num(s.canAcquire, 0) == 1)
-    tkRow[4]:setColSpan(3):createButton({ active = canAcq }):setText(t(1507), { halign = "center" })
+    tkRow[4]:setColSpan(3):createButton({ active = canAcq, height = actionBtnH, scaling = false, mouseOverText = t(2318) }):setText(t(1507), { halign = "center", scaling = true })
     tkRow[4].handlers.onClick = function() emitCmd("Cmd_AcquireSelected", "") end
 
     -- Direct Senate Proposals
     local spRow = tbl:addRow(true, {})
-    spRow[1]:setColSpan(3):createButton({ active = (num(s.canPropSt, 0) == 1) }):setText(t(1870), { halign = "center" })
+    spRow[1]:setColSpan(3):createButton({ active = (num(s.canPropSt, 0) == 1), height = actionBtnH, scaling = false, mouseOverText = t(2319) }):setText(t(1870), { halign = "center", scaling = true })
     spRow[1].handlers.onClick = function() emitCmd("Cmd_ProposeStRes", "subsidy") end
-    spRow[4]:setColSpan(3):createButton({ active = (num(s.canAucSt, 0) == 1) }):setText(t(1871), { halign = "center" })
+    spRow[4]:setColSpan(3):createButton({ active = (num(s.canAucSt, 0) == 1), height = actionBtnH, scaling = false, mouseOverText = t(2320) }):setText(t(1871), { halign = "center", scaling = true })
     spRow[4].handlers.onClick = function() emitCmd("Cmd_ProposeStRes", "auction") end
   else
     -- Player-owned station IPO / Auction / Buyback
     local ipoRow = tbl:addRow(true, {})
     local isMem = (view.playerMember == 1)
-    ipoRow[1]:setColSpan(2):createButton({ active = isMem }):setText(t(1603), { halign = "center" })
+    ipoRow[1]:setColSpan(2):createButton({ active = isMem, height = actionBtnH, scaling = false, mouseOverText = t(2321) }):setText(t(1603), { halign = "center", scaling = true })
     ipoRow[1].handlers.onClick = function() emitCmd("Cmd_LaunchIPO20", tostring(s.key or "")) end
-    ipoRow[3]:setColSpan(2):createButton({ active = isMem }):setText(t(1604), { halign = "center" })
+    ipoRow[3]:setColSpan(2):createButton({ active = isMem, height = actionBtnH, scaling = false, mouseOverText = t(2322) }):setText(t(1604), { halign = "center", scaling = true })
     ipoRow[3].handlers.onClick = function() emitCmd("Cmd_LaunchIPO30", tostring(s.key or "")) end
-    ipoRow[5]:setColSpan(2):createButton({ active = isMem }):setText(t(1605), { halign = "center" })
+    ipoRow[5]:setColSpan(2):createButton({ active = isMem, height = actionBtnH, scaling = false, mouseOverText = t(2323) }):setText(t(1605), { halign = "center", scaling = true })
     ipoRow[5].handlers.onClick = function() emitCmd("Cmd_ListAuction", "") end
 
     if num(s.ipoPct, 0) > 0 then
       local bbRow = tbl:addRow(true, {})
       bbRow[1]:setColSpan(3):createText(tf(1610, num(s.ipoPct, 0)))
-      bbRow[4]:setColSpan(3):createButton({}):setText(tf(1607, 10, fmtCrNoUnit(s.ipoBuybackCostCr)), { halign = "center" })
+      bbRow[4]:setColSpan(3):createButton({ height = actionBtnH, scaling = false, mouseOverText = t(2324) }):setText(tf(1607, 10, fmtCrNoUnit(s.ipoBuybackCostCr)), { halign = "center", scaling = true })
       bbRow[4].handlers.onClick = function() emitCmd("Cmd_BuybackIPO", "") end
     end
   end
@@ -1006,7 +1109,7 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
   if view.hasExtraUI == 1 then
     local tlRow = tbl:addRow(true, {})
     tlRow[1]:setColSpan(4):createText(t(1431))
-    tlRow[5]:setColSpan(2):createButton({}):setText(t(1432), { halign = "center" })
+    tlRow[5]:setColSpan(2):createButton({ height = actionBtnH, scaling = false }):setText(t(1432), { halign = "center", scaling = true })
     tlRow[5].handlers.onClick = function() emitCmd("Cmd_RequestTradeLog", "") end
     local tlRaw = tostring(s.tradeLogText or "")
     if tlRaw ~= "" then
@@ -1015,6 +1118,27 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
       elseif tlRaw == "empty" then tlDisp = t(1434)
       elseif tlRaw == "unavailable" then tlDisp = t(1435) end
       addNoticeRow(tbl, 6, tlDisp, colorOf("text_normal"))
+    end
+  end
+
+  -- Recent linked news for this station (up to 3 entries)
+  local stKey = tostring(s.key or "")
+  if stKey ~= "" and view.newsFeed then
+    addSectionHeader(tbl, 6, t(2209), "row_title_background")
+    local shownStNews = 0
+    for _, nv in ipairs(view.newsFeed) do
+      if nv.stationKey == stKey then
+        local nCol = (nv.tone == "bullish") and colorOf("text_positive")
+          or ((nv.tone == "bearish") and colorOf("text_negative") or colorOf("text_inactive"))
+        local tag = (nv.tone == "bullish") and "[+]" or ((nv.tone == "bearish") and "[-]" or "[=]")
+        local nr = tbl:addRow(false, {})
+        nr[1]:setColSpan(6):createText(string.format("C%d %s %s", nv.cycle, tag, nv.text), { wordwrap = true, color = nCol })
+        shownStNews = shownStNews + 1
+        if shownStNews >= 3 then break end
+      end
+    end
+    if shownStNews == 0 then
+      addNoticeRow(tbl, 6, t(2210))
     end
   end
 end
@@ -1096,14 +1220,14 @@ local function renderExchangeTab(x, y, width, height)
 
   local fr1 = fTbl:addRow(true, { fixed = true })
   local filters = {
-    { id = "all",      textId = 1301 },
-    { id = "profit",   textId = 1302 },
-    { id = "mine",     textId = 1303 },
-    { id = "discount", textId = 1304 },
+    { id = "all",      textId = 1301, tipId = 2306 },
+    { id = "profit",   textId = 1302, tipId = 2307 },
+    { id = "mine",     textId = 1303, tipId = 2308 },
+    { id = "discount", textId = 1304, tipId = 2309 },
   }
   for i, f in ipairs(filters) do
     local isAct = (view.filter == f.id)
-    fr1[i]:createButton({ bgColor = isAct and colorOf("button_background_active") or colorOf("button_background_default") }):setText(t(f.textId), { halign = "center" })
+    fr1[i]:createButton({ bgColor = isAct and colorOf("row_background_selected") or colorOf("button_background_default"), mouseOverText = t(f.tipId) }):setText(t(f.textId), { halign = "center" })
     fr1[i].handlers.onClick = function() emitCmd("Cmd_SetFilter", f.id) end
   end
   fr1[5]:createButton({ active = (view.page > 1) }):setText(t(1318), { halign = "center" })
@@ -1144,7 +1268,7 @@ local function renderExchangeTab(x, y, width, height)
   ch[2]:createText(t(1306), Helper.headerRowCenteredProperties)
   ch[3]:createText(t(1307), Helper.headerRowCenteredProperties)
   ch[4]:createText(tf(1308, view.shareStep), Helper.headerRowCenteredProperties)
-  ch[5]:createText(t(1309), Helper.headerRowCenteredProperties)
+  ch[5]:createText(t(1309), { halign = "center", font = Helper.headerRow1Font, fontsize = Helper.headerRow1FontSize, mouseOverText = t(2310) })
   ch[6]:createText("", Helper.headerRowCenteredProperties)
 
   local selKey = (view.selectedStation and view.selectedStation.key) or ""
@@ -1163,7 +1287,7 @@ local function renderExchangeTab(x, y, width, height)
       local ownerName = tostring(st.ownerName or "?")
       local secTip = (clusTxt ~= "" and clusTxt ~= secTxt) and (secTxt .. " (" .. clusTxt .. ")") or secTxt
       row[1]:createButton({
-        bgColor = isSel and colorOf("button_background_active") or { r = 0, g = 0, b = 0, a = 0, glow = 0 },
+        bgColor = { r = 0, g = 0, b = 0, a = 0, glow = 0 },
         mouseOverText = nameTxt .. "\n" .. t(1306) .. ": " .. secTip .. " (" .. ownerName .. ")",
       }):setText(nameTxt, { halign = "left", color = (num(st.isFrozen, 0) == 1) and colorOf("text_negative") or colorOf("text_normal") })
       row[1].handlers.onClick = function()
@@ -1277,15 +1401,15 @@ local function renderPortfolioTab(x, y, width, height)
     local loanPrinc = num(p.loanPrincipalCr, 0)
     if loanPrinc <= 0 then
       local r1 = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
-      r1[1]:setColSpan(3):createText(tf(1621, fmtCrNoUnit(p.maxLoanCr)), { wordwrap = true })
+      r1[1]:setColSpan(3):createText(tf(1621, fmtCrNoUnit(p.maxLoanCr)), { wordwrap = true, mouseOverText = t(2325) })
       local br = fTbl:addRow(true, {})
-      br[1]:setColSpan(2):createButton({ active = (num(p.loan25Cr, 0) >= 500000) }):setText(tf(1623, fmtCrNoUnit(p.loan25Cr)), { halign = "center" })
+      br[1]:setColSpan(2):createButton({ active = (num(p.loan25Cr, 0) >= 500000), mouseOverText = t(2325) }):setText(tf(1623, fmtCrNoUnit(p.loan25Cr)), { halign = "center" })
       br[1].handlers.onClick = function() emitCmd("Cmd_TakeLoan", 25) end
-      br[3]:createButton({ active = (num(p.loan50Cr, 0) >= 500000) }):setText(tf(1624, fmtCrNoUnit(p.loan50Cr)), { halign = "center" })
+      br[3]:createButton({ active = (num(p.loan50Cr, 0) >= 500000), mouseOverText = t(2325) }):setText(tf(1624, fmtCrNoUnit(p.loan50Cr)), { halign = "center" })
       br[3].handlers.onClick = function() emitCmd("Cmd_TakeLoan", 50) end
     else
       local r1 = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
-      r1[1]:setColSpan(3):createText(tf(1622, fmtCrNoUnit(loanPrinc), num(p.loanRatePct, 4), num(p.loanCyclesLeft, 0)), { color = colorOf("text_warning") })
+      r1[1]:setColSpan(3):createText(tf(1622, fmtCrNoUnit(loanPrinc), fmtNum(p.loanRatePct or 2.5, 1), num(p.loanCyclesLeft, 0)), { color = colorOf("text_warning"), mouseOverText = t(2325) })
       local covPct = num(p.covPct, 0)
       local covTxt = tf(2141, covPct)
       local barR = fTbl:addRow(false, {})
@@ -1310,14 +1434,16 @@ local function renderPortfolioTab(x, y, width, height)
 
     addSectionHeader(fTbl, 3, t(2112), "row_title_background")
     local bd = num(p.bondsPrincipalCr, 0)
+    local bondCap = num(p.bondsCapCr, 40000000)
+    local bondRoom = math.max(0, bondCap - bd)
     local b1 = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
-    b1[1]:setColSpan(3):createText(tf(1627, fmtCrNoUnit(bd), num(p.bondsCouponPct, 1), num(p.bondsInfBonus, 0)), { wordwrap = true })
+    b1[1]:setColSpan(3):createText(tf(1627, fmtCrNoUnit(bd), fmtNum(p.bondsCouponPct or 0.4, 1), num(p.bondsInfBonus, 0)), { wordwrap = true, mouseOverText = t(2326) })
     local bb = fTbl:addRow(true, {})
-    bb[1]:createButton({ active = (view.playerMoneyCr >= 5000000) }):setText(t(1628), { halign = "center" })
+    bb[1]:createButton({ active = (bondRoom > 0 and view.playerMoneyCr >= math.min(5000000, bondRoom)), mouseOverText = t(2326) }):setText(t(1628), { halign = "center" })
     bb[1].handlers.onClick = function() emitCmd("Cmd_BuyBond", "5") end
-    bb[2]:createButton({ active = (view.playerMoneyCr >= 25000000) }):setText(t(1629), { halign = "center" })
+    bb[2]:createButton({ active = (bondRoom > 0 and view.playerMoneyCr >= math.min(25000000, bondRoom)), mouseOverText = t(2326) }):setText(t(1629), { halign = "center" })
     bb[2].handlers.onClick = function() emitCmd("Cmd_BuyBond", "25") end
-    bb[3]:createButton({ active = (bd > 0 and view.fundCr >= bd) }):setText(tf(1630, fmtCrNoUnit(bd)), { halign = "center" })
+    bb[3]:createButton({ active = (bd > 0 and view.fundCr > 0), mouseOverText = t(2326) }):setText(tf(1630, fmtCrNoUnit(bd)), { halign = "center" })
     bb[3].handlers.onClick = function() emitCmd("Cmd_RedeemBonds", "") end
   end
 
@@ -1437,19 +1563,19 @@ local function renderCouncilTab(x, y, width, height)
     tr[3].handlers.onClick = function() emitCmd("Cmd_CycleResSector", "") end
 
     local pr1 = lTbl:addRow(true, {})
-    pr1[1]:createButton({}):setText(t(1808), { halign = "center" })
+    pr1[1]:createButton({ mouseOverText = t(2329) }):setText(t(1808), { halign = "center" })
     pr1[1].handlers.onClick = function() emitCmd("Cmd_ProposeRes", "subsidy") end
-    pr1[2]:createButton({}):setText(t(1809), { halign = "center" })
+    pr1[2]:createButton({ mouseOverText = t(2330) }):setText(t(1809), { halign = "center" })
     pr1[2].handlers.onClick = function() emitCmd("Cmd_ProposeRes", "tariff") end
-    pr1[3]:createButton({}):setText(t(1810), { halign = "center" })
+    pr1[3]:createButton({ mouseOverText = t(2331) }):setText(t(1810), { halign = "center" })
     pr1[3].handlers.onClick = function() emitCmd("Cmd_ProposeRes", "auction") end
 
     local pr2 = lTbl:addRow(true, {})
-    pr2[1]:createButton({}):setText(t(1811), { halign = "center" })
+    pr2[1]:createButton({ mouseOverText = t(2332) }):setText(t(1811), { halign = "center" })
     pr2[1].handlers.onClick = function() emitCmd("Cmd_ProposeRes", "defense") end
-    pr2[2]:createButton({}):setText(t(1840), { halign = "center" })
+    pr2[2]:createButton({ mouseOverText = t(2333) }):setText(t(1840), { halign = "center" })
     pr2[2].handlers.onClick = function() emitCmd("Cmd_ProposeRes", "sanctions") end
-    pr2[3]:createButton({}):setText(t(1841), { halign = "center" })
+    pr2[3]:createButton({ mouseOverText = t(2334) }):setText(t(1841), { halign = "center" })
     pr2[3].handlers.onClick = function() emitCmd("Cmd_ProposeRes", "expulsion") end
   end
 
@@ -1499,7 +1625,7 @@ local function renderCouncilTab(x, y, width, height)
   local capTxt = tf(2143, view.playerInfPct)
   local cBar = mTbl:addRow(false, { fixed = true })
   cBar[1]:setColSpan(5):createStatusBar({
-    start = 35,
+    start = 40,
     current = math.min(100, math.max(0, view.playerInfPct)),
     max = 100,
     valueColor = colorOf("statusbar_value_default"),
@@ -1574,14 +1700,14 @@ local function renderAuctionsTab(x, y, width, height)
   aTbl:setColWidthPercent(4, 24)
   addSectionHeader(aTbl, 4, t(1701))
   if #aucs == 0 then
-    addNoticeRow(aTbl, 4, t(1707))
+    addNoticeRow(aTbl, 4, t(2327), colorOf("text_inactive"))
   else
     for _, lot in ipairs(aucs) do
       local r = aTbl:addRow(true, {})
-      r[1]:createText(tostring(lot.stationName or "?") .. " [" .. tostring(lot.sector or "?") .. "]\n" .. tf(1708, tostring(lot.leaderName or "?")), { wordwrap = true })
-      r[2]:createText(string.format("%d%% (-%d%%)", num(lot.pct, 0), num(lot.discountPct, 0)), { halign = "center", color = colorOf("text_positive") })
+      r[1]:createText(tostring(lot.stationName or "?") .. " [" .. tostring(lot.sector or "?") .. "]\n" .. tf(1708, tostring(lot.leaderName or "?")), { wordwrap = true, mouseOverText = t(2327) })
+      r[2]:createText(string.format("%d%% (-%d%%)", num(lot.pct, 0), num(lot.discountPct, 0)), { halign = "center", color = colorOf("text_positive"), mouseOverText = t(2327) })
       r[3]:createText(fmtCrShort(lot.currentBidCr) .. "\n" .. tostring(num(lot.minsLeft, 0)) .. t(1010), { halign = "right" })
-      r[4]:createButton({ active = (num(lot.canBid, 0) == 1) }):setText(tf(1706, fmtCrShort(lot.minStepCr):gsub(" Cr", "")), { halign = "center" })
+      r[4]:createButton({ active = (num(lot.canBid, 0) == 1), mouseOverText = t(2327) }):setText(tf(1706, fmtCrShort(lot.minStepCr):gsub(" Cr", "")), { halign = "center" })
       r[4].handlers.onClick = function() emitCmd("Cmd_BidAuction", num(lot.id, 0)) end
     end
   end
@@ -1597,7 +1723,7 @@ local function renderAuctionsTab(x, y, width, height)
   cTbl:setColWidthPercent(5, 16)
   addSectionHeader(cTbl, 5, t(1720))
   if #cons == 0 then
-    addNoticeRow(cTbl, 5, t(1725))
+    addNoticeRow(cTbl, 5, t(2328), colorOf("text_inactive"))
   else
     for _, con in ipairs(cons) do
       local icon = wareIcon(tostring(con.wareId or ""))
@@ -1794,7 +1920,7 @@ local function renderInfluenceSubTab(x, y, width, height)
 
       local br = mTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
       br[1]:setColSpan(3):createStatusBar({
-        start = 35,
+        start = 40,
         current = math.min(100, math.max(0, m.infPct)),
         max = 100,
         valueColor = fCol,
@@ -1818,10 +1944,10 @@ local function renderInfluenceSubTab(x, y, width, height)
       linetype = "normal", linewidth = 1, linecolor = refCol,
       mouseOverText = t(2122),
     })
-    refRec:addData(xStart, 35, nil, t(2122))
-    refRec:addData(xEnd, 35, nil, t(2122))
+    refRec:addData(xStart, 40, nil, t(2122))
+    refRec:addData(xEnd, 40, nil, t(2122))
 
-    local maxPct = 40
+    local maxPct = 45
     for idx, m in ipairs(members) do
       if menu.selectedMembers and menu.selectedMembers[m.id] == true then
         local col = copyColor(factionColor(m.id, idx))
@@ -1880,7 +2006,7 @@ local function renderStationSubTab(x, y, width, height)
     if st.isStrategic == 1 then label = label .. " [HQ]" end
     if st.onAuction == 1 then label = label .. " [AUC]" end
     if st.warDisc > 0 then label = label .. string.format(" [-%d%%]", st.warDisc) end
-    row[1]:createButton({ bgColor = isSel and colorOf("button_background_active") or { r = 0, g = 0, b = 0, a = 0, glow = 0 }, mouseOverText = label }):setText(label, { halign = "left" })
+    row[1]:createButton({ bgColor = { r = 0, g = 0, b = 0, a = 0, glow = 0 }, mouseOverText = label }):setText(label, { halign = "left" })
     row[1].handlers.onClick = function()
       menu.selectedStationKey = st.key
       menu.createFrame()
@@ -2084,7 +2210,7 @@ local function renderAnalyticsTab(x, y, width, height)
   local sr = subTbl:addRow(true, { fixed = true })
   for i, tb in ipairs(ANALYTICS_TABS) do
     local isAct = (menu.subTab == tb.id)
-    sr[i]:createButton({ bgColor = isAct and colorOf("button_background_active") or colorOf("button_background_default") }):setText(t(tb.textId), { halign = "center" })
+    sr[i]:createButton({ bgColor = isAct and colorOf("row_background_selected") or colorOf("button_background_default") }):setText(t(tb.textId), { halign = "center" })
     sr[i].handlers.onClick = function()
       menu.subTab = tb.id
       emitCmd("Cmd_SwitchAnalyticsSub", tb.id)
@@ -2109,6 +2235,95 @@ end
 -- Tab: Settings & Telemetry
 -- ---------------------------------------------------------------------------
 
+local function renderNewsTab(x, y, width, height)
+  local view = menu.view
+  local feed = view.newsFeed or {}
+  local curF = menu.newsFilter or "all"
+
+  local filtered = {}
+  for _, nv in ipairs(feed) do
+    if curF == "all" or nv.tone == curF then
+      filtered[#filtered + 1] = nv
+    end
+  end
+
+  local bar = addPanelTable(5, {
+    tabOrder = 3, x = x, y = y, width = width, reserveScrollBar = false,
+  })
+  bar:setColWidthPercent(1, 18)
+  bar:setColWidthPercent(2, 18)
+  bar:setColWidthPercent(3, 18)
+  bar:setColWidthPercent(4, 18)
+  bar:setColWidthPercent(5, 28)
+
+  local fr = bar:addRow(true, { fixed = true })
+  local filters = {
+    { id = "all",     textId = 2202 },
+    { id = "bullish", textId = 2203 },
+    { id = "bearish", textId = 2204 },
+    { id = "neutral", textId = 2205 },
+  }
+  for idx, f in ipairs(filters) do
+    local isActive = (curF == f.id)
+    local bg = isActive and colorOf("row_background_selected") or colorOf("button_background_default")
+    fr[idx]:createButton({ bgColor = bg }):setText(t(f.textId), { halign = "center" })
+    fr[idx].handlers.onClick = function()
+      menu.newsFilter = f.id
+      menu.createFrame()
+    end
+  end
+  fr[5]:createButton({ active = (#feed > 0) }):setText(t(2211), { halign = "center" })
+  fr[5].handlers.onClick = function() emitCmd("Cmd_ClearNewsFeed", "") end
+
+  local listY = y + bar:getFullHeight() + Helper.borderSize * 2
+  local listH = math.max(120, height - (listY - y))
+
+  local tbl = addPanelTable(4, {
+    tabOrder = 4, x = x, y = listY, width = width, maxVisibleHeight = listH, reserveScrollBar = true,
+  })
+  tbl:setColWidthPercent(1, 12)
+  -- col 2 intentionally variable width for reserveScrollBar = true
+  tbl:setColWidthPercent(3, 11)
+  tbl:setColWidthPercent(4, 10)
+  addSectionHeader(tbl, 4, tf(2201, #filtered))
+
+  if #filtered == 0 then
+    addNoticeRow(tbl, 4, t(2206))
+    return
+  end
+
+  for _, nv in ipairs(filtered) do
+    local toneCol = (nv.tone == "bullish") and colorOf("text_positive")
+      or ((nv.tone == "bearish") and colorOf("text_negative") or colorOf("text_inactive"))
+    local badge = (nv.tone == "bullish") and "[+]" or ((nv.tone == "bearish") and "[-]" or "[=]")
+    local deltaTxt = ""
+    if nv.deltaPct ~= 0 then
+      deltaTxt = string.format(" %+d%%", nv.deltaPct)
+    end
+    local r = tbl:addRow(true, {})
+    r[1]:createText(string.format("C%d %s%s", nv.cycle, badge, deltaTxt), { halign = "center", color = toneCol })
+    local bodyTxt = nv.text
+    if nv.stationName ~= "" and not string.find(bodyTxt, nv.stationName, 1, true) then
+      bodyTxt = "[" .. nv.stationName .. "] " .. bodyTxt
+    end
+    r[2]:createText(bodyTxt, { wordwrap = true })
+    if nv.stationKey ~= "" then
+      local keyCopy = nv.stationKey
+      r[3]:createButton({}):setText(t(2207), { halign = "center" })
+      r[3].handlers.onClick = function() emitCmd("Cmd_OpenStationFromNews", keyCopy) end
+    else
+      r[3]:createText("-", { halign = "center", color = colorOf("text_inactive") })
+    end
+    if nv.comp ~= nil then
+      local compCopy = nv.comp
+      r[4]:createButton({}):setText(t(2208), { halign = "center" })
+      r[4].handlers.onClick = function() showStationOnMap(compCopy) end
+    else
+      r[4]:createText("-", { halign = "center", color = colorOf("text_inactive") })
+    end
+  end
+end
+
 local function renderSettingsTab(x, y, width, height)
   local view = menu.view
   local gap = Helper.borderSize * 2
@@ -2119,8 +2334,8 @@ local function renderSettingsTab(x, y, width, height)
   local sTbl = addPanelTable(2, {
     tabOrder = 3, x = x, y = y, width = leftW, maxVisibleHeight = height, reserveScrollBar = true,
   })
-  -- variable width for reserveScrollBar: sTbl:setColWidthPercent(1, 60)
-  sTbl:setColWidthPercent(2, 40)
+  -- variable width for reserveScrollBar: sTbl:setColWidthPercent(1, 72)
+  sTbl:setColWidthPercent(2, 28)
   addSectionHeader(sTbl, 2, t(1105))
 
   local function addOptRow(labelId, tipId, btnText, onClickFn, btnColor)
@@ -2132,9 +2347,10 @@ local function renderSettingsTab(x, y, width, height)
 
   addOptRow(1903, 1904, tf(1922, view.shareStep), function() emitCmd("Cmd_OptStep", "") end)
   addOptRow(1923, 1924, tf(1925, view.clearingFeePct), function() emitCmd("Cmd_OptClearing", "") end)
-  addOptRow(1907, 1908, (view.warShock == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$WarShockEnabled") end, (view.warShock == 1) and colorOf("button_background_active") or nil)
-  addOptRow(1909, 1910, (view.antitrustEnabled == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$AntitrustEnabled") end, (view.antitrustEnabled == 1) and colorOf("button_background_active") or nil)
-  addOptRow(2162, 2163, (view.useSimpleFallback == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$UseSimpleMenuFallback") end, (view.useSimpleFallback == 1) and colorOf("button_background_active") or nil)
+  addOptRow(1907, 1908, (view.warShock == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$WarShockEnabled") end, (view.warShock == 1) and colorOf("row_background_selected") or nil)
+  addOptRow(1909, 1910, (view.antitrustEnabled == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$AntitrustEnabled") end, (view.antitrustEnabled == 1) and colorOf("row_background_selected") or nil)
+  addOptRow(2162, 2163, (view.useSimpleFallback == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$UseSimpleMenuFallback") end, (view.useSimpleFallback == 1) and colorOf("row_background_selected") or nil)
+  addOptRow(1926, 1927, (view.showTopLevelBtn == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$ShowTopLevelBtn") end, (view.showTopLevelBtn == 1) and colorOf("row_background_selected") or nil)
   addOptRow(1915, 1916, t(1915), function() emitCmd("Cmd_ForceScan", "") end)
   addOptRow(1917, 1918, t(1917), function() emitCmd("Cmd_ForceCycle", "") end)
 
@@ -2151,12 +2367,53 @@ local function renderSettingsTab(x, y, width, height)
 end
 
 -- ---------------------------------------------------------------------------
+-- Tab: Guide / Help
+-- ---------------------------------------------------------------------------
+
+local function renderGuideTab(x, y, width, height)
+  local gTbl = addPanelTable(1, {
+    tabOrder = 3,
+    x = x,
+    y = y,
+    width = width,
+    maxVisibleHeight = height,
+    reserveScrollBar = true,
+  })
+  addSectionHeader(gTbl, 1, t(2335))
+
+  local blocks = {
+    { textId = 2341, color = colorOf("text_positive") },
+    { textId = 2336, color = colorOf("text_normal") },
+    { textId = 2337, color = colorOf("text_normal") },
+    { textId = 2338, color = colorOf("text_normal") },
+    { textId = 2339, color = colorOf("text_normal") },
+    { textId = 2340, color = colorOf("text_normal") },
+  }
+  for idx, blk in ipairs(blocks) do
+    local bg = (idx == 1) and colorOf("row_background_blue") or ((idx % 2 == 0) and colorOf("row_background_unselectable") or nil)
+    local r = gTbl:addRow(false, { bgColor = bg })
+    r[1]:createText(t(blk.textId), { wordwrap = true, color = blk.color })
+  end
+  addNoticeRow(gTbl, 1, t(2342), colorOf("text_warning"))
+end
+
+-- ---------------------------------------------------------------------------
 -- Frame lifecycle
 -- ---------------------------------------------------------------------------
 
 function menu.cleanup()
   menu.open = false
   menu.infoFrame = nil
+  menu.topLevelHeight = nil
+end
+
+function menu.onTabScroll(direction)
+  if not state.showTopLevelBtn then return end
+  if direction == "right" then
+    Helper.scrollTopLevel(menu, TOP_LEVEL_ID, 1)
+  elseif direction == "left" then
+    Helper.scrollTopLevel(menu, TOP_LEVEL_ID, -1)
+  end
 end
 
 local function isMenuActuallyOpen()
@@ -2182,16 +2439,25 @@ function menu.createFrame()
       x = 0,
       y = 0,
     })
-    menu.infoFrame:setBackground("solid", { color = { r = 6, g = 10, b = 16, a = 76, glow = 0 } })
 
-    local iconRailW = Helper.scaleX(44)
+    local okTop, topH = pcall(Helper.createTopLevelTab, menu, state.showTopLevelBtn and TOP_LEVEL_ID or "", menu.infoFrame, "", nil, true)
+    menu.topLevelHeight = (okTop and type(topH) == "number" and topH > 0) and topH or (Helper.frameBorder + Helper.scaleY(60))
+
     local pad = Helper.frameBorder
+    local isCompactTab = (menu.tab == "settings" or menu.tab == "news" or menu.tab == "guide" or (menu.tab == "council" and not (menu.view and menu.view.playerMember == 1 and num(menu.view.playerInfPct, 0) >= num(menu.view.senateMinInfPct, 5))))
+    local maxW = Helper.viewWidth - 2 * pad
+    local targetRatio = isCompactTab and 0.68 or 0.82
+    local minW = isCompactTab and Helper.scaleX(900) or Helper.scaleX(1180)
+    local winW = math.min(maxW, math.max(minW, math.floor(Helper.viewWidth * targetRatio)))
+    local winX = math.floor((Helper.viewWidth - winW) / 2)
+    local iconRailW = Helper.scaleX(42)
     local railW = iconRailW
-    local contentX = pad + railW + Helper.borderSize * 2
-    local contentW = Helper.viewWidth - contentX - pad
-    local topY = pad + Helper.scaleY(24)
+    local contentX = winX + railW + Helper.borderSize * 2
+    local contentW = winW - railW - Helper.borderSize * 2
+    local topY = menu.topLevelHeight + Helper.borderSize
+    local bottomPad = math.max(pad, math.floor(Helper.viewHeight * 0.04))
 
-    local okRail, errRail = pcall(createIconRail, pad, topY, railW)
+    local okRail, errRail = pcall(createIconRail, winX, topY, railW)
     if not okRail then
       safeErr("createIconRail error: " .. tostring(errRail))
     end
@@ -2200,10 +2466,12 @@ function menu.createFrame()
       safeErr("createHeader error: " .. tostring(bodyY))
       bodyY = topY + Helper.scaleY(56)
     end
-    local bodyH = math.max(200, Helper.viewHeight - pad - bodyY)
+    local bodyH = math.max(240, Helper.viewHeight - bottomPad - bodyY)
 
     local ok, err = pcall(function()
-      if not menu.view then
+      if menu.tab == "guide" then
+        renderGuideTab(contentX, bodyY, contentW, bodyH)
+      elseif not menu.view then
         local waitTbl = addPanelTable(1, { tabOrder = 3, x = contentX, y = bodyY, width = contentW, reserveScrollBar = false })
         addNoticeRow(waitTbl, 1, t(2152))
       elseif menu.tab == "portfolio" then
@@ -2214,6 +2482,8 @@ function menu.createFrame()
         renderAuctionsTab(contentX, bodyY, contentW, bodyH)
       elseif menu.tab == "analytics" then
         renderAnalyticsTab(contentX, bodyY, contentW, bodyH)
+      elseif menu.tab == "news" then
+        renderNewsTab(contentX, bodyY, contentW, bodyH)
       elseif menu.tab == "settings" then
         renderSettingsTab(contentX, bodyY, contentW, bodyH)
       else
@@ -2249,7 +2519,10 @@ function menu.onShowMenu(stateArg)
   end
   if not stateArg then
     local req = (type(menu.param) == "table" and type(menu.param[3]) == "string" and menu.param[3] ~= "") and menu.param[3] or nil
-    if req then
+    if req == "toplevel" then
+      menu.tab = "exchange"
+      emitCmd("RequestAnalytics", "toplevel")
+    elseif req then
       if req == "macro" or req == "influence" or req == "station" or req == "network" then
         menu.tab = "analytics"
         menu.subTab = req
@@ -2262,6 +2535,9 @@ function menu.onShowMenu(stateArg)
     elseif menu.view then
       menu.tab = menu.view.tab or "exchange"
       menu.subTab = menu.view.analyticsSubTab or "macro"
+    end
+    if not menu.view and req ~= "toplevel" then
+      emitCmd("RequestAnalytics", "")
     end
     if menu.view then
       menu.selectedMembers = {}
@@ -2281,7 +2557,7 @@ function menu.onUpdate()
     menu.refreshQueued = false
     menu.view = loadSnapshot()
     if menu.view then
-      if menu.view.tab ~= "" then menu.tab = menu.view.tab end
+      if menu.tab ~= "guide" and menu.view.tab ~= "" then menu.tab = menu.view.tab end
       if menu.view.analyticsSubTab ~= "" then menu.subTab = menu.view.analyticsSubTab end
     end
     menu.createFrame()
@@ -2346,7 +2622,7 @@ local function onUIReady()
 end
 
 local Analytics = {
-  version = "0.7.0",
+  version = "0.7.1",
   menu = menu,
 }
 
@@ -2374,7 +2650,11 @@ local function init()
     RegisterEvent("IG_Consortium.UIReady", onUIReady)
     RegisterEvent("IG_Consortium.OpenAnalytics", onOpenAnalytics)
     RegisterEvent("IG_Consortium.AnalyticsReady", onUIReady)
+    RegisterEvent("IG_Consortium.SetTopLevel", function(_, val)
+      applyTopLevelToggle(tostring(val or "1") ~= "0")
+    end)
   end
+  pcall(registerTopLevelEntry)
   safeLog("Unified Native UI registered (v" .. Analytics.version .. ", isV9=" .. tostring(state.isV9) .. ")")
 end
 

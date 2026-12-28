@@ -76,7 +76,7 @@
     <t id="1406">Current Trade Cycle - Rev: %s Cr | Cost: %s Cr | Net: %s Cr</t>
     <t id="1407">Buy +%s%% \(%s Cr\)</t>
     <t id="1408">Sell -%s%% \(%s Cr\)</t>
-    <t id="1409">Control premium included \(crossing 50% or 90% threshold\).</t>
+    <t id="1409">Control premium included \(above 50% adds +10%, above 80% adds +20%\).</t>
     <t id="1410">Insufficient credits for this operation.</t>
     <t id="1411">Max stake for Candidate tier is 20%. Raise influence or reach Minority Partner tier.</t>
     <t id="1412">Strategic asset \(Shipyard / Wharf / Equipment Dock / HQ\): takeover requires Board Chairman \(90%+\).</t>
@@ -109,7 +109,7 @@
     <!-- 50%+ Managing Partner Controls -->
     <t id="1501">Managing Partner Panel \(50%+\)</t>
     <t id="1502">Directive: Balanced \(100% real div.\)</t>
-    <t id="1503">Directive: Sales Priority \(10% disc.\)</t>
+    <t id="1503">Directive: Sales Priority \(8% disc., 75% div.\)</t>
     <t id="1504">Directive: Input Supply \(50% reinv.\)</t>
     <t id="1505">Directive: Defense &amp; Repair \(0% div.\)</t>
     <t id="1506">Active Directive: %s \(requires 50%%+ stake to change\)</t>
@@ -120,7 +120,7 @@
     <t id="1511">Station registered in Consortium.</t>
     <t id="1512">Locked: Strategic station cannot be acquired until Board Chairman status.</t>
     <t id="1513">Balanced</t>
-    <t id="1514">Sales Priority \(+10% Trade Prefs\)</t>
+    <t id="1514">Sales Priority \(8% Disc., 75% Div.\)</t>
     <t id="1515">Input Supply \(Reinvest Deficit Wares\)</t>
     <t id="1516">Defense &amp; Repair \(Supply Tender\)</t>
 
@@ -145,7 +145,7 @@
     <t id="1618">IPO buyback: reclaimed %s%% of %s for %s Cr. Paid to: %s \(%s Cr clearing fee\).</t>
     <t id="1619">Cannot buy back IPO shares: no peaceful state holders available \(check wars\).</t>
     <t id="1620">Guarantee Fund Finances \(Member Access\)</t>
-    <t id="1621">Credit Line: No active debt | Collateral Limit: %s Cr \(4%%/cycle, 4 cycles\)</t>
+    <t id="1621">Credit Line: No active debt | Collateral Limit: %s Cr \(2.5%%/cycle, 4 cycles\)</t>
     <t id="1622">Active Loan: %s Cr debt | Rate: %s%%/cycle | Cycles left: %s</t>
     <t id="1623">Borrow 25%% \(%s Cr\)</t>
     <t id="1624">Borrow 50%% \(%s Cr\)</t>
@@ -155,7 +155,7 @@
     <t id="1628">Buy Bond \(+5M Cr\)</t>
     <t id="1629">Buy Bond \(+25M Cr\)</t>
     <t id="1630">Redeem Bonds \(%s Cr\)</t>
-    <t id="1631">Loan approved! Borrowed %s Cr from Guarantee Fund \(4%%/cycle, 4 cycles\).</t>
+    <t id="1631">Loan approved! Borrowed %s Cr from Guarantee Fund \(2.5%%/cycle, 4 cycles\).</t>
     <t id="1632">Loan repaid: %s Cr returned to Guarantee Fund \(remaining debt: %s Cr\).</t>
     <t id="1633">Collateral too low \(need &gt;= 500,000 Cr unfrozen limit and Fund liquidity\) or loan already active.</t>
     <t id="1634">Purchased %s Cr in Consortium Bonds! Guarantee Fund recapitalized.</t>
@@ -163,6 +163,9 @@
     <t id="1636">Cannot redeem bonds right now \(no bonds held or insufficient Fund liquidity\).</t>
     <t id="1637">Join the Consortium via the Senate to unlock Credit Lines and Bonds.</t>
     <t id="1638">Blocked by loan collateral: active Guarantee Fund loan requires at least %s Cr in unfrozen shares \(repay loan first\).</t>
+    <t id="1639">IPO unavailable: station must have positive average profit \(AvgProfit &gt; 0 Cr\).</t>
+    <t id="1640">IPO buyback cooldown active: wait %s more cycle\(s\) after issuing shares.</t>
+    <t id="1641">Bond holding cap reached \(40M Cr max\).</t>
 
     <!-- Auctions -->
     <t id="1701">Active Consortium Auctions</t>
@@ -197,7 +200,7 @@
     <t id="1806">Exercise VETO</t>
     <t id="1807">Submit Resolution</t>
     <t id="1808">Res: Sector Subsidy \(Supply+Disc.\)</t>
-    <t id="1809">Res: Trade Prefs \(10%+Rep\)</t>
+    <t id="1809">Res: Trade Prefs \(6%+Rep\)</t>
     <t id="1810">Res: Distressed Auction \(-20%\)</t>
     <t id="1811">Res: Defense Contract \(Yards+Bounty\)</t>
     <t id="1812">Consortium Members &amp; Influence</t>
@@ -335,7 +338,7 @@
     <t id="2119">Net Div \(K\)</t>
     <t id="2120">Inf %</t>
     <t id="2121">Consortium Senate - Influence Race \(%\)</t>
-    <t id="2122">Antitrust Limit \(35%\)</t>
+    <t id="2122">Antitrust Limit \(40%\)</t>
     <t id="2123">Members &amp; Influence Share</t>
     <t id="2124">Share Price \(1% in K Cr\)</t>
     <t id="2125">Station Net Profit per Cycle \(K Cr\)</t>
@@ -356,7 +359,7 @@
     <t id="2140">Ownership: Player %s%% | NPC %s%% | Owner %s%%</t>
     <t id="2141">Collateral Coverage: %s%% \(safe threshold: 125%%\)</t>
     <t id="2142">Senate Vote Balance: FOR %s%% vs AGAINST %s%% \(majority: 50%%\)</t>
-    <t id="2143">Your Influence vs Antitrust Cap: %s%% / 35%%</t>
+    <t id="2143">Your Influence vs Antitrust Cap: %s%% / 40%%</t>
     <t id="2144">Tender Progress: %s%% \(%s / %s\)</t>
     <t id="2145">Cycles</t>
     <t id="2146">M Cr</t>
@@ -409,12 +412,12 @@
     <t id="9015">Guarantee Fund Liquidation: +%s Cr paid for your delisted shares in %s.</t>
     <t id="9016">War Freeze! Hostilities between %s and %s - mutual Consortium shares frozen.</t>
     <t id="9017">Peace Restored: %s and %s ended hostilities - mutual shares unfrozen.</t>
-    <t id="9018">NPC Buyback: %s bought back %s%% of %s from you for +%s Cr \(+12%% premium\).</t>
+    <t id="9018">NPC Buyback: %s bought back %s%% of %s from you for +%s Cr \(+5%% premium\).</t>
     <t id="9019">Defense Contract Bounty: +%s Cr &amp; reputation from %s for destroying %s.</t>
     <t id="9020">Auction Restart Supply: Guarantee Fund delivered %s deficit ware units to %s \(%s Cr\).</t>
     <t id="9021">Senate Admission PASSED! You are now a full Consortium member \(Senate voting &amp; IPO unlocked\).</t>
     <t id="9022">Senate Admission REJECTED: your %s Cr guarantee deposit has been refunded.</t>
-    <t id="9023">Senate passed %s: opened public tender \(budget %s Cr, +%s%% bonus\) + 8%% trade prefs.</t>
+    <t id="9023">Senate passed %s: opened public tender \(budget %s Cr, +%s%% bonus\) + 5%% trade prefs.</t>
     <t id="9024">Senate passed %s: opened shipyard tender \(budget %s Cr, +%s%% bonus\) + combat bounties active!</t>
     <t id="9025">New Supply Tender #%s: deliver %s %s to %s \(%s\) - +%s Cr/unit bonus + %s influence!</t>
     <t id="9026">Supply Tender COMPLETED: %s delivered to %s! Paid +%s Cr bonus and +%s influence.</t>
@@ -425,7 +428,7 @@
     <t id="9031">LOAN DEFAULT! Overdue debt \(%s Cr\): pledged shares listed on Consortium Auction to repay Guarantee Fund.</t>
     <t id="9032">Collateral Auction settled: %s acquired %s%% of %s - +%s Cr credited to Guarantee Fund.</t>
     <t id="9033">NPC Bid on Auction: %s bid %s Cr for %s%% of %s.</t>
-    <t id="9034">Guarantee Fund Loan: borrowed %s Cr \(due in 4 cycles at 4%%/cycle\).</t>
+    <t id="9034">Guarantee Fund Loan: borrowed %s Cr \(due in 4 cycles at 2.5%%/cycle\).</t>
     <t id="9035">UNSECURED LOAN DEFAULT! Unpaid debt %s Cr after seizure: Consortium Sanctions \(4 cycles\) imposed on your faction!</t>
     <t id="9036">Dividend shortfall: %s Cr could not be paid due to empty state treasuries \(recorded as sovereign debt\).</t>
     <t id="9037">PRIVATIZATION ALERT: %s hit credit rating %s and is opening station shares to the market!</t>
@@ -433,10 +436,78 @@
     <t id="9039">Player IPO: %s placed %s%% with [%s] for +%s Cr.</t>
     <t id="9040">Senate Lobbying: %s lobbied %s \(%s Cr\) to vote %s.</t>
     <t id="9041">SENATE VETO: %s exercised its Chairman Veto against %s \(-%s influence\).</t>
-    <t id="9042">Guarantee Fund: %s borrowed %s Cr \(4 cycles at 4%%/cycle\).</t>
+    <t id="9042">Guarantee Fund: %s borrowed %s Cr \(4 cycles at 2.5%%/cycle\).</t>
     <t id="9043">NPC LOAN DEFAULT: %s defaulted on %s Cr - %s%% of %s seized for Consortium Auction.</t>
     <t id="9044">Guarantee Fund Bonds: %s invested %s Cr in Consortium bonds.</t>
     <t id="9045">Supply Tender #%s completed by %s: %s delivered to %s \(+%s Cr bonus\).</t>
     <t id="9046">Market Expansion: %s ordered a new %s production module at %s \(budget %s Cr\).</t>
+    <t id="1106">News</t>
+    <t id="1926">Top-bar button \(next to Map\)</t>
+    <t id="1927">Show Consortium icon in the top navigation bar next to the Map button.</t>
+    <t id="2201">Market News &amp; Price Drivers \(%s\)</t>
+    <t id="2202">All</t>
+    <t id="2203">Bullish</t>
+    <t id="2204">Bearish</t>
+    <t id="2205">Neutral</t>
+    <t id="2206">No market news recorded yet. Events and price drivers will appear as cycles and trades happen.</t>
+    <t id="2207">Open</t>
+    <t id="2208">Map</t>
+    <t id="2209">Recent Station News</t>
+    <t id="2210">No recent news for this station.</t>
+    <t id="2211">Clear News</t>
+    <t id="9050">Price surge +%s%% at %s \(%s\): strong cycle profit \(+%s Cr avg\) boosted valuation.</t>
+    <t id="9051">Price surge +%s%% at %s \(%s\): heavy buyer demand \(market mult %s%%\).</t>
+    <t id="9052">Price drop %s%% at %s \(%s\): operating losses \(%s Cr avg\) weighed on valuation.</t>
+    <t id="9053">Price drop %s%% at %s \(%s\): heavy selling or war pressure \(mult %s%%, war -%s%%\).</t>
+    <t id="9054">War shock at %s \(%s\): nearby destruction imposed -%s%% war discount.</t>
+    <t id="9055">NPC Buyback at %s: %s bought back %s%% \(demand +%s%%\).</t>
+    <t id="9056">Large NPC trade at %s: %s bought %s%% \(bullish demand\).</t>
+    <t id="9057">Large NPC sale at %s: %s offloaded %s%% \(selling pressure\).</t>
+    <t id="9058">Player %s at %s: %s%% moved market multiplier to %s%%.</t>
+
+    <!-- Guide Tab & Tooltips -->
+    <t id="1107">Guide</t>
+    <t id="2301">Tier and membership status in the Consortium: Candidate \(up to 20% equity\), Minority, Managing Partner, Chairman. Membership unlocks IPOs, loans, bonds, and the Senate.</t>
+    <t id="2302">Your political influence in the Consortium \(% and rank\). Grows from equity, bonds, and supply tenders. Senate unlocks at 5%; antitrust surcharge triggers above 40%.</t>
+    <t id="2303">Current market value of all your equity stakes in other factions' stations.</t>
+    <t id="2304">Available credits in the player's personal account.</t>
+    <t id="2305">Consortium Guarantee Fund \(funded by clearing fees; pays for loans, bond coupons, and tender bonuses\) and the current economic cycle number.</t>
+    <t id="2306">Show all stations owned by Consortium members.</t>
+    <t id="2307">Only profitable stations with positive cycle net income.</t>
+    <t id="2308">Only stations where you currently hold equity shares.</t>
+    <t id="2309">Discounted stations \(war shock discount or active auction\).</t>
+    <t id="2310">Free Float - share percentage available on the open market. If 0%, wait for faction privatization or a Senate forced auction.</t>
+    <t id="2311">P/E - payback period in cycles. Market impulse - price markup or discount driven by trading demand.</t>
+    <t id="2312">Buy a share block of the selected station. Stakes above 50% add +10% control premium; above 80% add +20%.</t>
+    <t id="2313">Sell a share block back to the market with a clearing fee deducted.</t>
+    <t id="2314">Directive Balanced \(50%+\): normal operation, 100% of real dividends paid to shareholders.</t>
+    <t id="2315">Directive Sales \(50%+\): station lowers sell prices by 8% for your ships \(dividends reduced to 75%\).</t>
+    <t id="2316">Directive Supply \(50%+\): 50% of profit is reinvested into raw materials and production instead of dividends.</t>
+    <t id="2317">Directive Defense &amp; Repair \(50%+\): 0% dividends, all profit goes into station repair and protection.</t>
+    <t id="2318">Full station takeover \(requires 90%+ equity and takeover fee\). Transfers station ownership to the player.</t>
+    <t id="2319">Propose a Senate sector subsidy resolution \(opens supply tenders\). Requires Senate access \(5%+ influence\).</t>
+    <t id="2320">Propose a Senate forced auction resolution \(puts a share block on sale at a discount\). Requires 5%+ influence.</t>
+    <t id="2321">IPO 20%: sell 20% of your station to Consortium factions for immediate credits \(investors earn 20% of its dividends\).</t>
+    <t id="2322">IPO 30%: sell 30% of your station to Consortium factions for a larger cash injection.</t>
+    <t id="2323">List a share block of your station on an open Consortium auction.</t>
+    <t id="2324">Buy back 10% of your station's equity from investors at a 12% premium \(2-cycle cooldown after IPO\).</t>
+    <t id="2325">Guarantee Fund loan backed by your stock portfolio \(4 cycles, 2.5%/cycle\). Default sends collateral shares to auction.</t>
+    <t id="2326">Guarantee Fund bonds \(cap 40M Cr\): pay 0.4%/cycle coupon and grant +1 influence per 1M Cr \(up to +50\).</t>
+    <t id="2327">Consortium auctions: discounted equity blocks from Senate rulings, privatizations, or loan defaults. Outbid rivals before the timer expires.</t>
+    <t id="2328">Supply tenders: delivery contracts that pay a bonus from the Fund plus influence. Opened by Subsidy and Defense resolutions.</t>
+    <t id="2329">Resolution Subsidy: allocates Fund credits to support a sector and opens supply tenders.</t>
+    <t id="2330">Resolution Tariffs: imposes trade fees and restrictions on the selected faction.</t>
+    <t id="2331">Resolution Auction: forces a discounted equity auction of a station owned by the selected faction.</t>
+    <t id="2332">Resolution Defense: sector defense contract opening supply tenders and combat bounties.</t>
+    <t id="2333">Resolution Sanctions: imposes Consortium sanctions on the selected faction \(higher costs and restrictions\).</t>
+    <t id="2334">Resolution Expulsion: calls a vote to expel the selected faction from the Consortium.</t>
+    <t id="2335">Consortium Mechanics Guide</t>
+    <t id="2336">Exchange &amp; Equity: Buy shares in real faction stations. Free Float shows shares available for purchase \(if 0%, wait for privatization or auction\). Prices reflect module value, market impulse \(demand and trades\), and war discounts. P/E estimates payback in cycles.</t>
+    <t id="2337">Directives \(50%+\) &amp; Takeover \(90%+\): With 50%+ equity you set the station mode: Balanced \(100% dividends\), Sales \(-8% ware prices, 75% dividends\), Supply \(50% profit to resources\), or Defense \(0% dividends, all to protection\). At 90%+ you can acquire the station outright for a fee.</t>
+    <t id="2338">Auctions &amp; Tenders: Auctions sell discounted share blocks from Senate decrees, privatizations, or loan defaults. Outbid competitors before time runs out. Supply tenders are opened by Subsidy and Defense resolutions - deliver wares for Fund bonuses and influence.</t>
+    <t id="2339">Portfolio, IPO, Loans &amp; Bonds: Run an IPO on a profitable station to sell 20% or 30% for instant credits \(buyable back at a 12% premium after 2 cycles\). Fund bonds \(cap 40M Cr\) pay 0.4%/cycle and +1 influence per 1M Cr. Loans use your stock portfolio as collateral \(4 cycles, 2.5%/cycle, 125% coverage\).</t>
+    <t id="2340">Senate &amp; Influence: Senate unlocks at 5% influence with membership. Influence grows from equity, bonds, and tenders. Vote on resolutions, lobby factions, or use your veto. Above 40% influence an antitrust surcharge applies.</t>
+    <t id="2341">Quick Start: 1. Buy shares of a profitable or discounted station on the Exchange. 2. Reach 5% influence via equity, Fund bonds, and tenders. 3. Join auctions and Senate votes. 4. Push to 50% for directives or 90% for a full takeover.</t>
+    <t id="2342">Tip: hover over any button, directive, or metric for a tooltip explanation.</t>
   </page>
 </language>

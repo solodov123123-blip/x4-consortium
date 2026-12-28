@@ -202,6 +202,17 @@
           $onClick = OnOptToggle
         ]"/>
 
+        <!-- Top-bar button next to Map -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1926}, $mouseOverText = {998422, 1927}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_toplevel',
+          $echo = '$ShowTopLevelBtn',
+          $text = table[$text = if global.$IG_CON_Cfg.$ShowTopLevelBtn then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
         <!-- Bridge Status -->
         <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
         <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1921}]"/>
@@ -226,6 +237,9 @@
         <do_if value="event.param.$echo?">
           <set_value name="$k" exact="event.param.$echo"/>
           <set_value name="global.$IG_CON_Cfg.{$k}" exact="not global.$IG_CON_Cfg.{$k}"/>
+          <do_if value="$k == '$ShowTopLevelBtn'">
+            <raise_lua_event name="'IG_Consortium.SetTopLevel'" param="if global.$IG_CON_Cfg.$ShowTopLevelBtn then '1' else '0'"/>
+          </do_if>
         </do_if>
         <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
       </actions>
@@ -599,8 +613,8 @@
                 <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1418}.[$q.$WarDiscPct]]"/>
               </do_if>
               <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
-              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = (not $IsFrozen and $ff gt 0), $echo = table[$Station = $st, $Qty = $BuyBlock], $text = table[$text = {998422, 1407}.[$BuyBlock, ($BuyCost / 1Cr)i], $halign = 'center'], $onClick = OnBuyShares]"/>
-              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = (not $IsFrozen and $r.$PlayerPct gt 0), $echo = table[$Station = $st, $Qty = $step], $text = table[$text = {998422, 1408}.[$step, ($SellRev / 1Cr)i], $halign = 'center'], $onClick = OnSellShares]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = (not $IsFrozen and not $r.$OnAuction and $ff gt 0), $echo = table[$Station = $st, $Qty = $BuyBlock], $text = table[$text = {998422, 1407}.[$BuyBlock, ($BuyCost / 1Cr)i], $halign = 'center'], $onClick = OnBuyShares]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = (not $IsFrozen and not $r.$OnAuction and $r.$PlayerPct gt 0), $echo = table[$Station = $st, $Qty = $step], $text = table[$text = {998422, 1408}.[$step, ($SellRev / 1Cr)i], $halign = 'center'], $onClick = OnSellShares]"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $echo = 'exchange', $text = table[$text = {998422, 1007}, $halign = 'center'], $onClick = OnSwitchTab]"/>
 
               <!-- 50%+ Managing Partner Panel (localized real-world directives) -->
@@ -621,7 +635,9 @@
               </do_if>
 
               <!-- 90%+ Takeover -->
-              <set_value name="$TakeFee" exact="($r.$BaseVal * 15) / 100"/>
+              <set_value name="$TakeFeeBase" exact="[$r.$Val, $r.$BaseVal].max"/>
+              <set_value name="$TakeFeePct" exact="[[100 - $r.$PlayerPct, 10].min, 0].max + 5"/>
+              <set_value name="$TakeFee" exact="($TakeFeeBase * $TakeFeePct) / 100"/>
               <set_value name="$AtBlocked" exact="(global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive and global.$IG_CON.$AntitrustLeader == faction.player)"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1509}.[($TakeFee / 1Cr)i]]"/>
@@ -644,7 +660,8 @@
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = table[$Station = $st, $Pct = 30], $text = table[$text = {998422, 1604}, $halign = 'center'], $onClick = OnLaunchIPO]"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = $st, $text = table[$text = {998422, 1605}, $halign = 'center'], $onClick = OnListAuction]"/>
               <do_if value="$r.$IpoPct gt 0">
-                <set_value name="$BbBase" exact="($r.$PricePerPct * 10 * 110) / 100"/>
+                <set_value name="$BbUnit" exact="[$r.$PricePerPct, $r.$BaseVal / 100].max"/>
+                <set_value name="$BbBase" exact="($BbUnit * 10 * 112) / 100"/>
                 <set_value name="$BbCost" exact="$BbBase + (($BbBase * global.$IG_CON_Cfg.$ClearingFeePct) / 100)"/>
                 <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
                 <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1610}.[$r.$IpoPct]]"/>
@@ -719,9 +736,23 @@
                 </do_if>
               </do_if>
             </do_all>
-            <set_value name="$MaxLoan" exact="[$UnfrozenVal / 2, global.$IG_CON.$GuaranteeFund / 2].min"/>
+            <set_value name="$BondLiabM" exact="if (global.$IG_CON.$Bonds? and global.$IG_CON.$Bonds.$Principal gt 0Cr) then global.$IG_CON.$Bonds.$Principal else 0Cr"/>
+            <do_all exact="global.$IG_CON.$FactionList.count" counter="$biM">
+              <set_value name="$bfM" exact="global.$IG_CON.$FactionList.{$biM}"/>
+              <do_if value="$bfM != faction.player and global.$IG_CON.$Factions.{$bfM}? and global.$IG_CON.$Factions.{$bfM}.$NpcBondsPrincipal?">
+                <set_value name="$BondLiabM" operation="add" exact="global.$IG_CON.$Factions.{$bfM}.$NpcBondsPrincipal"/>
+              </do_if>
+            </do_all>
+            <set_value name="$FreeFundM" exact="[global.$IG_CON.$GuaranteeFund - $BondLiabM, 0Cr].max"/>
+            <set_value name="$MaxLoan" exact="[$UnfrozenVal / 2, $FreeFundM / 2].min"/>
             <set_value name="$Loan" exact="global.$IG_CON.$Loan"/>
             <set_value name="$Bonds" exact="global.$IG_CON.$Bonds"/>
+            <set_value name="$RateBpsM" exact="if $Loan.$RateBps? then $Loan.$RateBps else 250"/>
+            <set_value name="$RateIntM" exact="($RateBpsM / 100)i"/>
+            <set_value name="$RateStrM" exact="$RateIntM + '.' + (($RateBpsM - ($RateIntM * 100)) / 10)i"/>
+            <set_value name="$CoupBpsM" exact="if $Bonds.$CouponBps? then $Bonds.$CouponBps else 40"/>
+            <set_value name="$CoupIntM" exact="($CoupBpsM / 100)i"/>
+            <set_value name="$CoupStrM" exact="$CoupIntM + '.' + (($CoupBpsM - ($CoupIntM * 100)) / 10)i"/>
 
             <do_if value="$Loan.$Principal le 0Cr">
               <set_value name="$Loan25" exact="[($UnfrozenVal * 25) / 100, $MaxLoan].min"/>
@@ -735,7 +766,7 @@
             <do_else>
               <set_value name="$HalfDebt" exact="$Loan.$Principal / 2"/>
               <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
-              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1622}.[($Loan.$Principal / 1Cr)i, $Loan.$RatePct, $Loan.$CyclesLeft]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1622}.[($Loan.$Principal / 1Cr)i, $RateStrM, $Loan.$CyclesLeft]]"/>
               <!-- Collateral Coverage StatusBar (125% safe threshold) -->
               <set_value name="$CovPct" exact="if $Loan.$Principal gt 0Cr then [(($UnfrozenVal * 100) / $Loan.$Principal)i, 250].min else 0"/>
               <set_value name="$CovTxt" exact="{998422, 2141}.[$CovPct]"/>
@@ -759,11 +790,11 @@
             </do_else>
 
             <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1627}.[($Bonds.$Principal / 1Cr)i, $Bonds.$CouponPct, $Bonds.$InfBonus]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1627}.[($Bonds.$Principal / 1Cr)i, $CoupStrM, $Bonds.$InfBonus]]"/>
             <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = (player.money ge 5000000Cr), $echo = 5000000Cr, $text = table[$text = {998422, 1628}, $halign = 'center'], $onClick = OnBuyBond]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = (player.money ge 25000000Cr), $echo = 25000000Cr, $text = table[$text = {998422, 1629}, $halign = 'center'], $onClick = OnBuyBond]"/>
-            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = ($Bonds.$Principal gt 0Cr and global.$IG_CON.$GuaranteeFund ge $Bonds.$Principal), $text = table[$text = {998422, 1630}.[($Bonds.$Principal / 1Cr)i], $halign = 'center'], $onClick = OnRedeemBonds]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = ($Bonds.$Principal lt 40000000Cr and player.money ge [5000000Cr, 40000000Cr - $Bonds.$Principal].min), $echo = 5000000Cr, $text = table[$text = {998422, 1628}, $halign = 'center'], $onClick = OnBuyBond]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = ($Bonds.$Principal lt 40000000Cr and player.money ge [25000000Cr, 40000000Cr - $Bonds.$Principal].min), $echo = 25000000Cr, $text = table[$text = {998422, 1629}, $halign = 'center'], $onClick = OnBuyBond]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = ($Bonds.$Principal gt 0Cr and global.$IG_CON.$GuaranteeFund gt 0Cr), $text = table[$text = {998422, 1630}.[($Bonds.$Principal / 1Cr)i], $halign = 'center'], $onClick = OnRedeemBonds]"/>
           </do_else>
 
           <!-- Player stations for IPO / Auction -->
@@ -930,14 +961,14 @@
           <!-- Active Consortium Members Table -->
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1812}]"/>
-          <!-- Player Influence vs 35% Antitrust Cap StatusBar -->
+          <!-- Player Influence vs 40% Antitrust Cap StatusBar -->
           <set_value name="$InfCapTxt" exact="{998422, 2143}.[global.$IG_CON.$PlayerInfluencePct]"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $InfCapTxt]"/>
           <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar" param="table[
             $col = 3,
             $colSpan = 4,
-            $start = 35,
+            $start = 40,
             $current = [global.$IG_CON.$PlayerInfluencePct, 100].min,
             $max = 100,
             $valueColor = 'Color.statusbar_value_default',
@@ -1569,6 +1600,9 @@
         <do_if value="event.param.$echo?">
           <set_value name="$k" exact="event.param.$echo"/>
           <set_value name="global.$IG_CON_Cfg.{$k}" exact="not global.$IG_CON_Cfg.{$k}"/>
+          <do_if value="$k == '$ShowTopLevelBtn'">
+            <raise_lua_event name="'IG_Consortium.SetTopLevel'" param="if global.$IG_CON_Cfg.$ShowTopLevelBtn then '1' else '0'"/>
+          </do_if>
         </do_if>
         <signal_cue_instantly cue="OpenMainTerminal"/>
       </actions>
