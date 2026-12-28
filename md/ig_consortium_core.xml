@@ -64,6 +64,7 @@
             $NextCycleTime = player.age + (global.$IG_CON_Cfg.$CycleMinutes * 1min),
             $Stations = table[],
             $StationList = [],
+            $WatchedSectors = table[],
             $BatchCursor = 1,
             $Factions = table[],
             $FactionList = [],
@@ -239,6 +240,9 @@
         </do_if>
         <do_if value="not global.$IG_CON.$UIState.$FocusMode?">
           <set_value name="global.$IG_CON.$UIState.$FocusMode" exact="false"/>
+        </do_if>
+        <do_if value="not global.$IG_CON.$WatchedSectors?">
+          <set_value name="global.$IG_CON.$WatchedSectors" exact="table[]"/>
         </do_if>
       </actions>
     </library>
@@ -1483,7 +1487,7 @@
       <actions>
         <do_if value="global.$IG_CON.$NewsFeed?">
           <set_value name="$nvSt" exact="if ($NewsStation? and @$NewsStation.exists) then $NewsStation else null"/>
-          <set_value name="$nvKey" exact="if $nvSt != null then ('' + $nvSt) else ''"/>
+          <set_value name="$nvKey" exact="if $nvSt != null then $nvSt.idcode else ''"/>
           <set_value name="$nvName" exact="if $nvSt != null then $nvSt.knownname else ''"/>
           <set_value name="$nvDelta" exact="if $NewsDeltaPct? then $NewsDeltaPct else 0"/>
           <append_to_list name="global.$IG_CON.$NewsFeed" exact="table[
@@ -2759,6 +2763,124 @@
       </actions>
     </library>
 
+    <!-- Real trade accounting handler invoked by per-sector trade watchers -->
+    <library name="Lib_Handle_Trade_Completed">
+      <actions>
+        <set_value name="$t" exact="event.param"/>
+        <do_if value="$t.transferredamount gt 0 and $t.unitprice gt 0Cr">
+          <set_value name="$TradeVal" exact="$t.transferredamount * $t.unitprice"/>
+          <do_if value="@$t.seller.exists and global.$IG_CON.$Stations.{$t.seller}?">
+            <set_value name="$sRec" exact="global.$IG_CON.$Stations.{$t.seller}"/>
+            <set_value name="$sRec.$RevCycle" operation="add" exact="$TradeVal"/>
+            <set_value name="$sRec.$TotalTurnover" operation="add" exact="$TradeVal"/>
+            <do_if value="$sRec.$Owner != null and global.$IG_CON.$Factions.{$sRec.$Owner}?">
+              <set_value name="global.$IG_CON.$Factions.{$sRec.$Owner}.$Turnover" operation="add" exact="$TradeVal"/>
+            </do_if>
+            <do_if value="$sRec.$Owner == faction.player">
+              <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
+            </do_if>
+          </do_if>
+          <do_if value="@$t.buyer.exists and global.$IG_CON.$Stations.{$t.buyer}?">
+            <set_value name="$bRec" exact="global.$IG_CON.$Stations.{$t.buyer}"/>
+            <set_value name="$bRec.$CostCycle" operation="add" exact="$TradeVal"/>
+            <set_value name="$bRec.$TotalTurnover" operation="add" exact="$TradeVal"/>
+            <do_if value="$bRec.$Owner != null and global.$IG_CON.$Factions.{$bRec.$Owner}?">
+              <set_value name="global.$IG_CON.$Factions.{$bRec.$Owner}.$Turnover" operation="add" exact="$TradeVal"/>
+            </do_if>
+            <do_if value="$bRec.$Owner == faction.player">
+              <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
+            </do_if>
+          </do_if>
+
+          <!-- Count player ship trades with NPCs into $PlayerTurnover (no double count with player stations) -->
+          <set_value name="$SellerOwnP" exact="if @$t.seller.exists then $t.seller.owner else null"/>
+          <set_value name="$BuyerOwnP" exact="if @$t.buyer.exists then $t.buyer.owner else null"/>
+          <set_value name="$PlayerShipTurnAdded" exact="false"/>
+          <do_if value="($SellerOwnP == faction.player and $BuyerOwnP != faction.player) or ($BuyerOwnP == faction.player and $SellerOwnP != faction.player)">
+            <set_value name="$PSellerSt" exact="(@$t.seller.exists and global.$IG_CON.$Stations.{$t.seller}? and global.$IG_CON.$Stations.{$t.seller}.$Owner == faction.player)"/>
+            <set_value name="$PBuyerSt" exact="(@$t.buyer.exists and global.$IG_CON.$Stations.{$t.buyer}? and global.$IG_CON.$Stations.{$t.buyer}.$Owner == faction.player)"/>
+            <do_if value="not $PSellerSt and not $PBuyerSt">
+              <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
+              <set_value name="$PlayerShipTurnAdded" exact="true"/>
+            </do_if>
+          </do_if>
+
+          <!-- Track open Consortium Supply Contracts (tenders) fulfilled by player or NPC member ships -->
+          <do_if value="global.$IG_CON.$Contracts? and global.$IG_CON.$Contracts.count gt 0 and @$t.seller.exists and @$t.buyer.exists">
+            <set_value name="$SellerFac" exact="$t.seller.owner"/>
+            <set_value name="$IsPlayerDel" exact="($SellerFac == faction.player)"/>
+            <set_value name="$IsNpcDel" exact="(not $IsPlayerDel and global.$IG_CON.$Factions.{$SellerFac}? and global.$IG_CON.$Factions.{$SellerFac}.$MemberStatus == 'member' and global.$IG_CON.$Factions.{$SellerFac}.$SanctionedCycles le 0)"/>
+            <do_if value="$IsPlayerDel or $IsNpcDel">
+              <set_value name="$RemAmt" exact="$t.transferredamount"/>
+              <set_value name="$TurnoverAdded" exact="(global.$IG_CON.$Stations.{$t.seller}? or ($IsPlayerDel and $PlayerShipTurnAdded))"/>
+              <do_all exact="global.$IG_CON.$Contracts.count" counter="$ci" reverse="true">
+                <set_value name="$con" exact="global.$IG_CON.$Contracts.{$ci}"/>
+                <do_if value="$RemAmt gt 0 and $con.$Station.exists and $t.ware == $con.$Ware">
+                  <set_value name="$MatchTarget" exact="($t.buyer == $con.$Station)"/>
+                  <do_if value="not $MatchTarget and $con.$Station.buildstorage and $con.$Station.buildstorage.exists">
+                    <set_value name="$MatchTarget" exact="($t.buyer == $con.$Station.buildstorage)"/>
+                  </do_if>
+                  <do_if value="$MatchTarget">
+                    <set_value name="$Need" exact="[$con.$TargetAmt - $con.$Delivered, 0].max"/>
+                    <set_value name="$Counted" exact="[$RemAmt, $Need].min"/>
+                    <do_if value="$Counted gt 0">
+                      <set_value name="$RemAmt" operation="subtract" exact="$Counted"/>
+                      <set_value name="$con.$Delivered" operation="add" exact="$Counted"/>
+                      <include_actions ref="Lib_Calc_Free_Fund"/>
+                      <set_value name="$BonusPay" exact="[$Counted * $con.$BonusPerUnit, $FreeFund].min"/>
+                      <do_if value="$BonusPay gt 0Cr">
+                        <set_value name="global.$IG_CON.$GuaranteeFund" operation="subtract" exact="$BonusPay"/>
+                        <do_if value="$IsPlayerDel">
+                          <transfer_money from="faction.ownerless" to="faction.player" amount="$BonusPay"/>
+                        </do_if>
+                        <do_else>
+                          <set_value name="global.$IG_CON.$Factions.{$SellerFac}.$Treasury" operation="add" exact="$BonusPay"/>
+                          <set_value name="global.$IG_CON.$Factions.{$SellerFac}.$CycleMarketNet" operation="add" exact="$BonusPay"/>
+                        </do_else>
+                        <set_value name="$con.$PaidBonus" operation="add" exact="$BonusPay"/>
+                      </do_if>
+                      <do_if value="not $TurnoverAdded">
+                        <do_if value="$IsPlayerDel">
+                          <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
+                        </do_if>
+                        <do_else>
+                          <set_value name="global.$IG_CON.$Factions.{$SellerFac}.$Turnover" operation="add" exact="$TradeVal"/>
+                        </do_else>
+                        <set_value name="$TurnoverAdded" exact="true"/>
+                      </do_if>
+                      <do_if value="$con.$Delivered ge $con.$TargetAmt">
+                        <do_if value="$IsPlayerDel">
+                          <set_value name="global.$IG_CON.$PlayerCombatPts" operation="add" exact="$con.$InfBonus"/>
+                          <do_if value="$con.$Faction != null and global.$IG_CON.$Factions.{$con.$Faction}?">
+                            <set_value name="global.$IG_CON.$Factions.{$con.$Faction}.$TrustPlayer" exact="[global.$IG_CON.$Factions.{$con.$Faction}.$TrustPlayer + 5, 30].min"/>
+                            <add_faction_relation faction="faction.player" otherfaction="$con.$Faction" value="0.004" reason="relationchangereason.tradecompleted"/>
+                          </do_if>
+                          <set_value name="$NotifyText" exact="{998422, 9026}.[$con.$Ware.name, $con.$Station.knownname, ($con.$PaidBonus / 1Cr)i, $con.$InfBonus]"/>
+                        </do_if>
+                        <do_else>
+                          <do_if value="$con.$Faction != null and $con.$Faction != $SellerFac">
+                            <add_faction_relation faction="$SellerFac" otherfaction="$con.$Faction" value="0.004" reason="relationchangereason.tradecompleted"/>
+                          </do_if>
+                          <set_value name="$NotifyText" exact="{998422, 9045}.[$con.$Id, $SellerFac.knownname, $con.$Ware.name, $con.$Station.knownname, ($con.$PaidBonus / 1Cr)i]"/>
+                        </do_else>
+                        <include_actions ref="Lib_Notify"/>
+                        <remove_value name="global.$IG_CON.$Contracts.{$ci}"/>
+                        <include_actions ref="Lib_Recalc_Influence"/>
+                      </do_if>
+                      <do_elseif value="$IsPlayerDel">
+                        <set_value name="$NotifyText" exact="{998422, 9027}.[$Counted, $con.$Ware.name, $con.$Delivered, $con.$TargetAmt, ($BonusPay / 1Cr)i]"/>
+                        <include_actions ref="Lib_Notify"/>
+                      </do_elseif>
+                    </do_if>
+                  </do_if>
+                </do_if>
+              </do_all>
+            </do_if>
+          </do_if>
+        </do_if>
+      </actions>
+    </library>
+
     <cue name="Init">
       <actions>
         <include_actions ref="Lib_Ensure_Defaults"/>
@@ -2789,6 +2911,9 @@
             <check_value value="global.$IG_CON_Cfg.$Enabled and global.$IG_CON.$StationList.count gt 0"/>
           </conditions>
           <actions>
+            <do_if value="not global.$IG_CON.$WatchedSectors? or global.$IG_CON.$WatchedSectors.keys.count == 0">
+              <signal_cue_instantly cue="md.IG_Consortium.Sync_Sector_Watchers"/>
+            </do_if>
             <set_value name="$Total" exact="global.$IG_CON.$StationList.count"/>
             <set_value name="$Cursor" exact="global.$IG_CON.$BatchCursor"/>
             <set_value name="$Count" exact="[global.$IG_CON_Cfg.$BatchSize, $Total].min"/>
@@ -2816,113 +2941,12 @@
           </actions>
         </cue>
 
-        <!-- Event-driven real trade accounting (O(1) hash lookup) -->
+        <!-- Legacy no-op cue kept for existing save compatibility (replaced by per-sector Sector_Trade_Watcher) -->
         <cue name="OnTradeCompleted" instantiate="true">
           <conditions>
-            <event_trade_completed space="player.galaxy"/>
-            <check_value value="global.$IG_CON_Cfg.$Enabled and event.param?"/>
+            <event_cue_signalled/>
           </conditions>
-          <actions>
-            <set_value name="$t" exact="event.param"/>
-            <do_if value="$t.transferredamount gt 0 and $t.unitprice gt 0Cr">
-              <set_value name="$TradeVal" exact="$t.transferredamount * $t.unitprice"/>
-              <do_if value="@$t.seller.exists and global.$IG_CON.$Stations.{$t.seller}?">
-                <set_value name="$sRec" exact="global.$IG_CON.$Stations.{$t.seller}"/>
-                <set_value name="$sRec.$RevCycle" operation="add" exact="$TradeVal"/>
-                <set_value name="$sRec.$TotalTurnover" operation="add" exact="$TradeVal"/>
-                <do_if value="$sRec.$Owner != null and global.$IG_CON.$Factions.{$sRec.$Owner}?">
-                  <set_value name="global.$IG_CON.$Factions.{$sRec.$Owner}.$Turnover" operation="add" exact="$TradeVal"/>
-                </do_if>
-                <do_if value="$sRec.$Owner == faction.player">
-                  <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
-                </do_if>
-              </do_if>
-              <do_if value="@$t.buyer.exists and global.$IG_CON.$Stations.{$t.buyer}?">
-                <set_value name="$bRec" exact="global.$IG_CON.$Stations.{$t.buyer}"/>
-                <set_value name="$bRec.$CostCycle" operation="add" exact="$TradeVal"/>
-                <set_value name="$bRec.$TotalTurnover" operation="add" exact="$TradeVal"/>
-                <do_if value="$bRec.$Owner != null and global.$IG_CON.$Factions.{$bRec.$Owner}?">
-                  <set_value name="global.$IG_CON.$Factions.{$bRec.$Owner}.$Turnover" operation="add" exact="$TradeVal"/>
-                </do_if>
-                <do_if value="$bRec.$Owner == faction.player">
-                  <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
-                </do_if>
-              </do_if>
-
-              <!-- Track open Consortium Supply Contracts (tenders) fulfilled by player or NPC member ships -->
-              <do_if value="global.$IG_CON.$Contracts? and global.$IG_CON.$Contracts.count gt 0 and @$t.seller.exists and @$t.buyer.exists">
-                <set_value name="$SellerFac" exact="$t.seller.owner"/>
-                <set_value name="$IsPlayerDel" exact="($SellerFac == faction.player)"/>
-                <set_value name="$IsNpcDel" exact="(not $IsPlayerDel and global.$IG_CON.$Factions.{$SellerFac}? and global.$IG_CON.$Factions.{$SellerFac}.$MemberStatus == 'member' and global.$IG_CON.$Factions.{$SellerFac}.$SanctionedCycles le 0)"/>
-                <do_if value="$IsPlayerDel or $IsNpcDel">
-                  <set_value name="$RemAmt" exact="$t.transferredamount"/>
-                  <set_value name="$TurnoverAdded" exact="(global.$IG_CON.$Stations.{$t.seller}?)"/>
-                  <do_all exact="global.$IG_CON.$Contracts.count" counter="$ci" reverse="true">
-                    <set_value name="$con" exact="global.$IG_CON.$Contracts.{$ci}"/>
-                    <do_if value="$RemAmt gt 0 and $con.$Station.exists and $t.ware == $con.$Ware">
-                      <set_value name="$MatchTarget" exact="($t.buyer == $con.$Station)"/>
-                      <do_if value="not $MatchTarget and $con.$Station.buildstorage and $con.$Station.buildstorage.exists">
-                        <set_value name="$MatchTarget" exact="($t.buyer == $con.$Station.buildstorage)"/>
-                      </do_if>
-                      <do_if value="$MatchTarget">
-                        <set_value name="$Need" exact="[$con.$TargetAmt - $con.$Delivered, 0].max"/>
-                        <set_value name="$Counted" exact="[$RemAmt, $Need].min"/>
-                        <do_if value="$Counted gt 0">
-                          <set_value name="$RemAmt" operation="subtract" exact="$Counted"/>
-                          <set_value name="$con.$Delivered" operation="add" exact="$Counted"/>
-                          <include_actions ref="Lib_Calc_Free_Fund"/>
-                          <set_value name="$BonusPay" exact="[$Counted * $con.$BonusPerUnit, $FreeFund].min"/>
-                          <do_if value="$BonusPay gt 0Cr">
-                            <set_value name="global.$IG_CON.$GuaranteeFund" operation="subtract" exact="$BonusPay"/>
-                            <do_if value="$IsPlayerDel">
-                              <transfer_money from="faction.ownerless" to="faction.player" amount="$BonusPay"/>
-                            </do_if>
-                            <do_else>
-                              <set_value name="global.$IG_CON.$Factions.{$SellerFac}.$Treasury" operation="add" exact="$BonusPay"/>
-                              <set_value name="global.$IG_CON.$Factions.{$SellerFac}.$CycleMarketNet" operation="add" exact="$BonusPay"/>
-                            </do_else>
-                            <set_value name="$con.$PaidBonus" operation="add" exact="$BonusPay"/>
-                          </do_if>
-                          <do_if value="not $TurnoverAdded">
-                            <do_if value="$IsPlayerDel">
-                              <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$TradeVal"/>
-                            </do_if>
-                            <do_else>
-                              <set_value name="global.$IG_CON.$Factions.{$SellerFac}.$Turnover" operation="add" exact="$TradeVal"/>
-                            </do_else>
-                            <set_value name="$TurnoverAdded" exact="true"/>
-                          </do_if>
-                          <do_if value="$con.$Delivered ge $con.$TargetAmt">
-                            <do_if value="$IsPlayerDel">
-                              <set_value name="global.$IG_CON.$PlayerCombatPts" operation="add" exact="$con.$InfBonus"/>
-                              <do_if value="$con.$Faction != null and global.$IG_CON.$Factions.{$con.$Faction}?">
-                                <set_value name="global.$IG_CON.$Factions.{$con.$Faction}.$TrustPlayer" exact="[global.$IG_CON.$Factions.{$con.$Faction}.$TrustPlayer + 5, 30].min"/>
-                                <add_faction_relation faction="faction.player" otherfaction="$con.$Faction" value="0.004" reason="relationchangereason.tradecompleted"/>
-                              </do_if>
-                              <set_value name="$NotifyText" exact="{998422, 9026}.[$con.$Ware.name, $con.$Station.knownname, ($con.$PaidBonus / 1Cr)i, $con.$InfBonus]"/>
-                            </do_if>
-                            <do_else>
-                              <do_if value="$con.$Faction != null and $con.$Faction != $SellerFac">
-                                <add_faction_relation faction="$SellerFac" otherfaction="$con.$Faction" value="0.004" reason="relationchangereason.tradecompleted"/>
-                              </do_if>
-                              <set_value name="$NotifyText" exact="{998422, 9045}.[$con.$Id, $SellerFac.knownname, $con.$Ware.name, $con.$Station.knownname, ($con.$PaidBonus / 1Cr)i]"/>
-                            </do_else>
-                            <include_actions ref="Lib_Notify"/>
-                            <remove_value name="global.$IG_CON.$Contracts.{$ci}"/>
-                            <include_actions ref="Lib_Recalc_Influence"/>
-                          </do_if>
-                          <do_elseif value="$IsPlayerDel">
-                            <set_value name="$NotifyText" exact="{998422, 9027}.[$Counted, $con.$Ware.name, $con.$Delivered, $con.$TargetAmt, ($BonusPay / 1Cr)i]"/>
-                            <include_actions ref="Lib_Notify"/>
-                          </do_elseif>
-                        </do_if>
-                      </do_if>
-                    </do_if>
-                  </do_all>
-                </do_if>
-              </do_if>
-            </do_if>
-          </actions>
+          <actions/>
         </cue>
 
         <!-- Strategic combat contribution + real Defense Contract combat bounty & rep -->
@@ -3340,8 +3364,51 @@
 
         <include_actions ref="Lib_Sync_Member_Wars"/>
         <include_actions ref="Lib_Recalc_Influence"/>
+        <signal_cue_instantly cue="md.IG_Consortium.Sync_Sector_Watchers"/>
         <debug_text text="'[IG_Consortium] Scan complete: +' + $Added + ' stations (total ' + global.$IG_CON.$StationList.count + ', members ' + global.$IG_CON.$MemberCount + ')'" chance="if global.$IG_CON_Cfg.$DebugLog then 100 else 0"/>
       </actions>
+    </cue>
+
+    <cue name="Sync_Sector_Watchers" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <include_actions ref="Lib_Ensure_Defaults"/>
+        <find_sector name="$AllSecs" space="player.galaxy" multiple="true"/>
+        <set_value name="$NewW" exact="0"/>
+        <do_all exact="$AllSecs.count" counter="$si">
+          <set_value name="$sec" exact="$AllSecs.{$si}"/>
+          <do_if value="$sec.exists and not global.$IG_CON.$WatchedSectors.{$sec}?">
+            <set_value name="global.$IG_CON.$WatchedSectors.{$sec}" exact="true"/>
+            <signal_cue_instantly cue="md.IG_Consortium.Sector_Trade_Watcher" param="$sec"/>
+            <set_value name="$NewW" operation="add" exact="1"/>
+          </do_if>
+        </do_all>
+        <do_if value="$NewW gt 0">
+          <debug_text text="'[IG_Consortium] Trade watchers attached: +' + $NewW + ' sectors (total ' + global.$IG_CON.$WatchedSectors.keys.count + ')'" chance="if global.$IG_CON_Cfg.$DebugLog then 100 else 0"/>
+        </do_if>
+      </actions>
+    </cue>
+
+    <cue name="Sector_Trade_Watcher" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <set_value name="$WatchSector" exact="event.param"/>
+      </actions>
+      <cues>
+        <cue name="OnSectorTrade" instantiate="true">
+          <conditions>
+            <event_trade_completed space="parent.$WatchSector"/>
+            <check_value value="global.$IG_CON_Cfg.$Enabled and event.param?"/>
+          </conditions>
+          <actions>
+            <include_actions ref="Lib_Handle_Trade_Completed"/>
+          </actions>
+        </cue>
+      </cues>
     </cue>
 
     <!-- Main economic / dividend / real directive / buyback / auction / Senate cycle -->
@@ -4162,14 +4229,14 @@
             <do_if value="global.$IG_CON.$Loan.$Principal le 0Cr">
               <set_value name="global.$IG_CON.$Loan.$CyclesLeft" exact="0"/>
               <set_value name="global.$IG_CON.$Loan.$Original" exact="0Cr"/>
-              <set_value name="$NotifyText" exact="{998422, 9031}.[($OverdueDebt / 1Cr)i]"/>
+              <set_value name="$NotifyText" exact="{998422, 9031}.[($OverdueDebt / 1Cr)L]"/>
               <include_actions ref="Lib_Notify"/>
             </do_if>
             <do_elseif value="$UncoveredDebt le 0Cr">
               <!-- Pending collateral auctions cover the overdue balance: wait 1 cycle for settlement without double-seizure or sanctions -->
               <set_value name="global.$IG_CON.$Loan.$CyclesLeft" exact="1"/>
               <do_if value="$LotsCreated gt 0">
-                <set_value name="$NotifyText" exact="{998422, 9031}.[($OverdueDebt / 1Cr)i]"/>
+                <set_value name="$NotifyText" exact="{998422, 9031}.[($OverdueDebt / 1Cr)L]"/>
                 <include_actions ref="Lib_Notify"/>
               </do_if>
             </do_elseif>
@@ -4179,7 +4246,7 @@
               <set_value name="$FacRecTarget" exact="faction.player"/>
               <include_actions ref="Lib_Ensure_Faction_Record"/>
               <set_value name="global.$IG_CON.$Factions.{faction.player}.$SanctionedCycles" exact="[global.$IG_CON.$Factions.{faction.player}.$SanctionedCycles, 4].max"/>
-              <set_value name="$NotifyText" exact="{998422, 9035}.[($UncoveredDebt / 1Cr)i]"/>
+              <set_value name="$NotifyText" exact="{998422, 9035}.[($UncoveredDebt / 1Cr)L]"/>
               <include_actions ref="Lib_Notify"/>
             </do_else>
           </do_if>
@@ -4591,7 +4658,7 @@
                     <set_value name="$NewsTone" exact="'bullish'"/>
                     <set_value name="$NewsCat" exact="'trade'"/>
                     <set_value name="$NewsText" exact="{998422, 9058}.['BUY', $Rec.$Name, $ActualQty, $Rec.$MarketMult]"/>
-                    <set_value name="$NewsStation" exact="$st"/>
+                    <set_value name="$NewsStation" exact="event.param.$Station"/>
                     <set_value name="$NewsDeltaPct" exact="[($ActualQty * 6) / 10, 1].max"/>
                     <include_actions ref="Lib_Add_News"/>
                   </do_if>
@@ -4695,7 +4762,7 @@
                     <set_value name="$NewsTone" exact="'bearish'"/>
                     <set_value name="$NewsCat" exact="'trade'"/>
                     <set_value name="$NewsText" exact="{998422, 9058}.['SELL', $Rec.$Name, $ActualQty, $Rec.$MarketMult]"/>
-                    <set_value name="$NewsStation" exact="$st"/>
+                    <set_value name="$NewsStation" exact="event.param.$Station"/>
                     <set_value name="$NewsDeltaPct" exact="-[($ActualQty * 6) / 10, 1].max"/>
                     <include_actions ref="Lib_Add_News"/>
                   </do_if>
@@ -5821,13 +5888,13 @@
               $ownerId = (if $r.$Owner != null then $r.$Owner.id else ''),
               $ownerName = (if $r.$Owner != null then $r.$Owner.knownname else '?'),
               $rating = $oRating,
-              $priceBlockCr = (($r.$PricePerPct * $step) / 1Cr)i,
+              $priceBlockCr = (($r.$PricePerPct * $step) / 1Cr)f,
               $mktDelta = $mktMult - 100,
               $playerPct = $r.$PlayerPct,
               $freeFloat = $ff,
               $pe = (if $r.$PE? then $r.$PE else 0),
-              $avgProfitCr = ($r.$AvgProfit / 1Cr)i,
-              $valCr = ($r.$Val / 1Cr)i,
+              $avgProfitCr = ($r.$AvgProfit / 1Cr)f,
+              $valCr = ($r.$Val / 1Cr)f,
               $isStrategic = (if $r.$IsStrategic then 1 else 0),
               $onAuction = (if $r.$OnAuction then 1 else 0),
               $warDisc = $r.$WarDiscountPct,
@@ -5895,17 +5962,17 @@
             <set_value name="$CanAcq" exact="0"/>
             <set_value name="$TakeFeeBase" exact="[$r.$Val, $r.$BaseVal].max"/>
             <set_value name="$TakeFeePct" exact="[[100 - $r.$PlayerPct, 10].min, 0].max + 5"/>
-            <set_value name="$TakeFeeCr" exact="((($TakeFeeBase * $TakeFeePct) / 100) / 1Cr)i"/>
+            <set_value name="$TakeFeeCr" exact="((($TakeFeeBase * $TakeFeePct) / 100) / 1Cr)f"/>
             <set_value name="$BbCostCr" exact="0"/>
             <do_if value="$r.$Owner != faction.player">
               <signal_cue_instantly cue="md.IG_Consortium.Calc_Buy_Quote" param="table[$Station = $TargetSt, $Qty = $BuyBlock]"/>
               <set_value name="$q" exact="global.$IG_CON.$Quote"/>
-              <set_value name="$BuyCostCr" exact="($q.$BuyCost / 1Cr)i"/>
+              <set_value name="$BuyCostCr" exact="($q.$BuyCost / 1Cr)f"/>
               <set_value name="$HasCtrlPrem" exact="if $q.$HasControlPrem then 1 else 0"/>
               <set_value name="$AtFeePct" exact="$q.$AntitrustFeePct"/>
               <set_value name="$WarDiscPct" exact="$q.$WarDiscPct"/>
               <set_value name="$SellGross" exact="($r.$PricePerPct * $step * 95) / 100"/>
-              <set_value name="$SellRevCr" exact="(($SellGross - (($SellGross * global.$IG_CON_Cfg.$ClearingFeePct) / 100)) / 1Cr)i"/>
+              <set_value name="$SellRevCr" exact="(($SellGross - (($SellGross * global.$IG_CON_Cfg.$ClearingFeePct) / 100)) / 1Cr)f"/>
               <set_value name="$AtBlocked" exact="(global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive and global.$IG_CON.$AntitrustLeader == faction.player)"/>
               <set_value name="$CanAcq" exact="if (global.$IG_CON.$PlayerMember and not $IsFrozen and $r.$PlayerPct ge 90 and not $AtBlocked and (not $r.$IsStrategic or global.$IG_CON.$PlayerTier ge 4)) then 1 else 0"/>
               <set_value name="$cpBool" exact="(not global.$IG_CON.$Council.$Active and global.$IG_CON.$PlayerMember and global.$IG_CON.$PlayerTier ge 3 and not $IsFrozen)"/>
@@ -5915,11 +5982,15 @@
             <do_else>
               <set_value name="$BbUnit" exact="[$r.$PricePerPct, $r.$BaseVal / 100].max"/>
               <set_value name="$BbBase" exact="($BbUnit * 10 * 112) / 100"/>
-              <set_value name="$BbCostCr" exact="(($BbBase + (($BbBase * global.$IG_CON_Cfg.$ClearingFeePct) / 100)) / 1Cr)i"/>
+              <set_value name="$BbCostCr" exact="(($BbBase + (($BbBase * global.$IG_CON_Cfg.$ClearingFeePct) / 100)) / 1Cr)f"/>
             </do_else>
             <set_value name="$tlText" exact="''"/>
             <do_if value="global.$IG_CON.$TradeLogCache.$Station == $TargetSt and global.$IG_CON.$TradeLogCache.$Text != ''">
               <set_value name="$tlText" exact="global.$IG_CON.$TradeLogCache.$Text"/>
+            </do_if>
+            <set_value name="$DispNet" exact="$r.$RevCycle - $r.$CostCycle"/>
+            <do_if value="($TargetSt.isshipyard or $TargetSt.iswharf or $TargetSt.isequipmentdock) and $r.$CostCycle gt 0Cr">
+              <set_value name="$DispNet" exact="[$DispNet, ($r.$CostCycle * 12) / 100].max"/>
             </do_if>
             <set_value name="$selOut" exact="table[
               $has = 1,
@@ -5942,18 +6013,18 @@
               $npcPct = $r.$NpcPct,
               $ownerPct = $r.$OwnerPct,
               $freeFloat = $ff,
-              $baseValCr = ($r.$BaseVal / 1Cr)i,
-              $valCr = ($r.$Val / 1Cr)i,
-              $avgProfitCr = ($r.$AvgProfit / 1Cr)i,
-              $revCycleCr = ($r.$RevCycle / 1Cr)i,
-              $costCycleCr = ($r.$CostCycle / 1Cr)i,
-              $netCycleCr = (($r.$RevCycle - $r.$CostCycle) / 1Cr)i,
+              $baseValCr = ($r.$BaseVal / 1Cr)f,
+              $valCr = ($r.$Val / 1Cr)f,
+              $avgProfitCr = ($r.$AvgProfit / 1Cr)f,
+              $revCycleCr = ($r.$RevCycle / 1Cr)f,
+              $costCycleCr = ($r.$CostCycle / 1Cr)f,
+              $netCycleCr = ($DispNet / 1Cr)f,
               $pe = (if $r.$PE? then $r.$PE else 0),
               $marketMult = (if $r.$MarketMult? then $r.$MarketMult else 100),
               $npcHolders = $nhOut,
-              $oTreasCr = ($oTreas / 1Cr)i,
-              $oDebtCr = ($oDebt / 1Cr)i,
-              $oNetCr = ($oNet / 1Cr)i,
+              $oTreasCr = ($oTreas / 1Cr)f,
+              $oDebtCr = ($oDebt / 1Cr)f,
+              $oNetCr = ($oNet / 1Cr)f,
               $buyBlock = $BuyBlock,
               $buyCostCr = $BuyCostCr,
               $sellRevCr = $SellRevCr,
@@ -5993,7 +6064,7 @@
                   $sector = (if $fst.sector != null then $fst.sector.knownname else (if $fr.$Sector != null then $fr.$Sector.knownname else '?')),
                   $ownerId = $fr.$Owner.id,
                   $playerPct = $fr.$PlayerPct,
-                  $valCr = (($fr.$Val * $fr.$PlayerPct / 100) / 1Cr)i,
+                  $valCr = (($fr.$Val * $fr.$PlayerPct / 100) / 1Cr)f,
                   $frozen = (if $fFrz then 1 else 0)
                 ]"/>
               </do_if>
@@ -6037,16 +6108,16 @@
         <set_value name="$portOut" exact="table[
           $heldStakes = $heldOut,
           $playerStations = $pStOut,
-          $unfrozenValCr = ($UnfrozenVal / 1Cr)i,
-          $freeFundCr = ($FreeFund / 1Cr)i,
-          $maxLoanCr = ($MaxLoan / 1Cr)i,
-          $loanPrincipalCr = ($Loan.$Principal / 1Cr)i,
+          $unfrozenValCr = ($UnfrozenVal / 1Cr)f,
+          $freeFundCr = ($FreeFund / 1Cr)f,
+          $maxLoanCr = ($MaxLoan / 1Cr)f,
+          $loanPrincipalCr = ($Loan.$Principal / 1Cr)f,
           $loanRatePct = ($Loan.$RateBps)f / 100.0,
           $loanCyclesLeft = $Loan.$CyclesLeft,
-          $loan25Cr = ($Loan25 / 1Cr)i,
-          $loan50Cr = ($Loan50 / 1Cr)i,
+          $loan25Cr = ($Loan25 / 1Cr)f,
+          $loan50Cr = ($Loan50 / 1Cr)f,
           $covPct = $CovPct,
-          $bondsPrincipalCr = ($Bonds.$Principal / 1Cr)i,
+          $bondsPrincipalCr = ($Bonds.$Principal / 1Cr)f,
           $bondsCapCr = 40000000,
           $bondsCouponPct = ($Bonds.$CouponBps)f / 100.0,
           $bondsInfBonus = $Bonds.$InfBonus
@@ -6155,7 +6226,7 @@
             $voteText = $vTxt,
             $lobbied = (if $c.$Lobbied.{$mf}? then 1 else 0),
             $canLobby = $canLob,
-            $lobbyCostCr = ($fLobby / 1Cr)i,
+            $lobbyCostCr = ($fLobby / 1Cr)f,
             $canTarget = $canTgt,
             $sanctions = $mfr.$SanctionedCycles,
             $warPlayer = (if $mfr.$WarWithPlayer then 1 else 0),
@@ -6210,7 +6281,7 @@
               $tone = (if $nv.$Tone? then $nv.$Tone else 'neutral'),
               $cat = (if $nv.$Cat? then $nv.$Cat else 'price'),
               $text = $nv.$Text,
-              $stationKey = (if $nvComp != null then ('' + $nvComp) else (if $nv.$StationKey? then $nv.$StationKey else '')),
+              $stationKey = (if $nvComp != null then $nvComp.idcode else (if $nv.$StationKey? then $nv.$StationKey else '')),
               $stationName = (if $nvComp != null then $nvComp.knownname else (if $nv.$StationName? then $nv.$StationName else '')),
               $deltaPct = (if $nv.$DeltaPct? then $nv.$DeltaPct else 0),
               $comp = $nvComp
@@ -6251,9 +6322,9 @@
             $leaderName = (if $lot.$Leader != null then $lot.$Leader.knownname else {998422, 1013}),
             $pct = $lot.$Pct,
             $discountPct = $lot.$DiscountPct,
-            $currentBidCr = ($lot.$CurrentBid / 1Cr)i,
+            $currentBidCr = ($lot.$CurrentBid / 1Cr)f,
             $minsLeft = [((($lot.$EndTime - player.age) / 1min)i), 0].max,
-            $minStepCr = ($lot.$MinStep / 1Cr)i,
+            $minStepCr = ($lot.$MinStep / 1Cr)f,
             $canBid = (if (global.$IG_CON.$PlayerMember and ($lot.$Seller != faction.player or ($lot.$IsCollateral? and $lot.$IsCollateral))) then 1 else 0)
           ]"/>
         </do_all>
@@ -6272,7 +6343,7 @@
             $delivered = $con.$Delivered,
             $targetAmt = $con.$TargetAmt,
             $pct = $cPct,
-            $bonusPerUnitCr = ($con.$BonusPerUnit / 1Cr)i,
+            $bonusPerUnitCr = ($con.$BonusPerUnit / 1Cr)f,
             $infBonus = $con.$InfBonus,
             $cyclesLeft = $con.$CyclesLeft
           ]"/>
@@ -6457,9 +6528,9 @@
           $tierText = $TierText,
           $playerInfPct = global.$IG_CON.$PlayerInfluencePct,
           $playerRank = global.$IG_CON.$PlayerRank,
-          $portfolioCr = (global.$IG_CON.$TotalPortfolioVal / 1Cr)i,
-          $playerMoneyCr = (player.money / 1Cr)i,
-          $fundCr = (global.$IG_CON.$GuaranteeFund / 1Cr)i,
+          $portfolioCr = (global.$IG_CON.$TotalPortfolioVal / 1Cr)f,
+          $playerMoneyCr = (player.money / 1Cr)f,
+          $fundCr = (global.$IG_CON.$GuaranteeFund / 1Cr)f,
           $clearingFeePct = global.$IG_CON_Cfg.$ClearingFeePct,
           $memberCount = global.$IG_CON.$MemberCount,
           $playerMember = (if global.$IG_CON.$PlayerMember then 1 else 0),
@@ -6467,7 +6538,7 @@
           $senateUnlocked = (if (global.$IG_CON.$PlayerMember and global.$IG_CON.$PlayerInfluencePct ge 5) then 1 else 0),
           $playerStatusText = $PMemTxt,
           $isApplicant = (if $IsApp then 1 else 0),
-          $entryDepositCr = (global.$IG_CON_Cfg.$EntryDeposit / 1Cr)i,
+          $entryDepositCr = (global.$IG_CON_Cfg.$EntryDeposit / 1Cr)f,
           $antitrustActive = (if (global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive) then 1 else 0),
           $antitrustSurchargePct = global.$IG_CON.$AntitrustSurchargePct,
           $antitrustLeaderIsPlayer = (if (global.$IG_CON.$AntitrustLeader == faction.player) then 1 else 0),
@@ -6477,7 +6548,7 @@
           $stationCount = global.$IG_CON.$StationList.count,
           $ownedStakesCount = global.$IG_CON.$OwnedStakesCount,
           $auctionCount = global.$IG_CON.$Auctions.count,
-          $lastDivNetCr = ((global.$IG_CON.$LastDivIncome - global.$IG_CON.$LastDivPaid) / 1Cr)i,
+          $lastDivNetCr = ((global.$IG_CON.$LastDivIncome - global.$IG_CON.$LastDivPaid) / 1Cr)f,
           $warShock = (if global.$IG_CON_Cfg.$WarShockEnabled then 1 else 0),
           $antitrustEnabled = (if global.$IG_CON_Cfg.$AntitrustEnabled then 1 else 0),
           $useSimpleFallback = (if global.$IG_CON_Cfg.$UseSimpleMenuFallback then 1 else 0),
@@ -7032,7 +7103,7 @@
       <conditions><event_ui_triggered screen="'IG_Consortium'" control="'Cmd_OpenStationFromNews'"/></conditions>
       <actions>
         <include_actions ref="Lib_Ensure_Defaults"/>
-        <set_value name="$Key" exact="'' + event.param3"/>
+        <set_value name="$FindKey" exact="'' + event.param3"/>
         <include_actions ref="Lib_Find_Station_By_Key"/>
         <do_if value="$FoundSt != null and $FoundSt.exists">
           <set_value name="global.$IG_CON.$UIState.$SelectedStation" exact="$FoundSt"/>

@@ -62,15 +62,26 @@ local function onRequestStationTrades(_, param)
       return
     end
 
-    local stRaw = nil
-    if type(ConvertIDTo64Bit) == "function" then
-      local okId, res = pcall(ConvertIDTo64Bit, param)
-      if okId then stRaw = res end
-    elseif type(ConvertStringTo64Bit) == "function" then
-      local okId, res = pcall(ConvertStringTo64Bit, tostring(param))
-      if okId then stRaw = res end
+    local function toIdPair(val)
+      if val == nil or val == 0 then return nil, nil end
+      local raw = nil
+      if type(val) == "number" then
+        raw = val
+      elseif type(ConvertStringTo64Bit) == "function" then
+        local okS, resS = pcall(ConvertStringTo64Bit, tostring(val))
+        if okS and resS ~= nil and resS ~= 0 then raw = resS end
+      end
+      if raw == nil and type(ConvertIDTo64Bit) == "function" then
+        local okI, resI = pcall(ConvertIDTo64Bit, val)
+        if okI and resI ~= nil and resI ~= 0 then raw = resI end
+      end
+      if raw == nil then raw = val end
+      local k = idKey(raw)
+      if k == nil then return nil, nil end
+      return tonumber(raw) or raw, k
     end
-    local stKey = idKey(stRaw)
+
+    local stRaw, stKey = toIdPair(param)
 
     if not stKey then
       if type(AddUITriggeredEvent) == "function" then
@@ -80,20 +91,20 @@ local function onRequestStationTrades(_, param)
     end
 
     local bsRaw, bsKey = nil, nil
-    if type(GetComponentData) == "function" and type(ConvertIDTo64Bit) == "function" then
+    if type(GetComponentData) == "function" then
       local okBs, bsId = pcall(GetComponentData, param, "buildstorage")
       if okBs and bsId ~= nil and bsId ~= 0 then
-        local okBs64, res64 = pcall(ConvertIDTo64Bit, bsId)
-        if okBs64 then
-          bsRaw = res64
-          bsKey = idKey(bsRaw)
-        end
+        bsRaw, bsKey = toIdPair(bsId)
       end
     end
 
     local function matchesTarget(id)
       if id == nil or id == 0 then return false end
-      if (stRaw ~= nil and id == stRaw) or (bsRaw ~= nil and id == bsRaw) then return true end
+      local numId = tonumber(id)
+      if (stRaw ~= nil and (id == stRaw or (numId ~= nil and numId == stRaw)))
+        or (bsRaw ~= nil and (id == bsRaw or (numId ~= nil and numId == bsRaw))) then
+        return true
+      end
       local k = idKey(id)
       return k ~= nil and (k == stKey or (bsKey ~= nil and k == bsKey))
     end

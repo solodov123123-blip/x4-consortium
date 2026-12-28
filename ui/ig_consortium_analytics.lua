@@ -176,7 +176,7 @@ local function copyColor(c, alphaOverride)
     r = c.r or 220,
     g = c.g or 220,
     b = c.b or 220,
-    a = alphaOverride or c.a or 255,
+    a = alphaOverride or c.a or 100,
     glow = c.glow or 0,
   }
 end
@@ -978,12 +978,12 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
 
   -- Valuation & P&L
   local v1 = tbl:addRow(false, {})
-  v1[1]:setColSpan(3):createText(tf(1403, fmtNum(s.baseValCr, 0)))
-  v1[4]:setColSpan(3):createText(tf(1404, fmtNum(s.valCr, 0), fmtNum(s.avgProfitCr, 0)), { halign = "right" })
+  v1[1]:setColSpan(3):createText(tf(1403, fmtCrNoUnit(s.baseValCr)))
+  v1[4]:setColSpan(3):createText(tf(1404, fmtCrNoUnit(s.valCr), fmtCrNoUnit(s.avgProfitCr)), { halign = "right" })
 
   local netCr = num(s.netCycleCr, 0)
   local v2 = tbl:addRow(false, {})
-  v2[1]:setColSpan(6):createText(tf(1406, fmtNum(s.revCycleCr, 0), fmtNum(s.costCycleCr, 0), fmtNum(netCr, 0)), {
+  v2[1]:setColSpan(6):createText(tf(1406, fmtCrNoUnit(s.revCycleCr), fmtCrNoUnit(s.costCycleCr), fmtCrNoUnit(netCr)), {
     color = (netCr > 0) and colorOf("text_positive") or ((netCr < 0) and colorOf("text_negative") or colorOf("text_normal")),
   })
 
@@ -1005,7 +1005,7 @@ local function renderStationDetailPanel(x, y, width, height, inFocusMode)
   if not isPlayer then
     -- Sovereign Finance line
     local finR = tbl:addRow(false, {})
-    finR[1]:setColSpan(6):createText(tf(1440, tostring(s.ownerName or "?"), tostring(s.rating or "A"), fmtNum(s.oTreasCr, 0), fmtNum(s.oDebtCr, 0), fmtNum(s.oNetCr, 0)), {
+    finR[1]:setColSpan(6):createText(tf(1440, tostring(s.ownerName or "?"), tostring(s.rating or "A"), fmtCrNoUnit(s.oTreasCr), fmtCrNoUnit(s.oDebtCr), fmtCrNoUnit(s.oNetCr)), {
       wordwrap = true,
       color = ratingColor(tostring(s.rating or "A")),
     })
@@ -1302,7 +1302,7 @@ local function renderExchangeTab(x, y, width, height)
       row[5]:createText(string.format("%d%% | F:%d%% | %s", num(st.playerPct, 0), num(st.freeFloat, 0), peTxt), {
         halign = "right",
         color = (num(st.playerPct, 0) > 0) and colorOf("text_positive") or colorOf("text_normal"),
-        mouseOverText = tf(1441, fmtNum(st.avgProfitCr, 0)),
+        mouseOverText = tf(1441, fmtCrNoUnit(st.avgProfitCr)),
       })
       row[6]:createButton({
         active = (st.comp ~= nil),
