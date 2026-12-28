@@ -1,0 +1,1641 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mdscript name="IG_Consortium_Menu" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="md.xsd">
+  <cues>
+    <!-- Register Extension Options menu -->
+    <cue name="RegisterOptionsMenu" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.Simple_Menu_API.Reloaded"/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu" param="table[
+          $id = 'ig_consortium_options',
+          $columns = 2,
+          $title = {998422, 1001},
+          $onOpen = BuildOptionsMenu
+        ]"/>
+      </actions>
+    </cue>
+
+    <!-- Right-click context menu on any station on map / target monitor -->
+    <cue name="AddInteractAction" instantiate="true">
+      <conditions>
+        <event_cue_signalled cue="md.Interact_Menu_API.Get_Actions"/>
+      </conditions>
+      <actions>
+        <set_value name="$target" exact="event.param.$object"/>
+        <do_if value="$target? and $target.exists and $target.isclass.station">
+          <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action" param="table[
+            $id = 'ig_consortium_station_shares',
+            $section = 'interaction',
+            $text = {998422, 1002},
+            $mouseover = {998422, 1003},
+            $callback = OpenStationFromInteract
+          ]"/>
+        </do_if>
+        <do_elseif value="(@event.param.$offsetcomponent.isclass.sector and event.param.$offset?) and (@$target == null or $target == event.param.$offsetcomponent)">
+          <signal_cue_instantly cue="md.Interact_Menu_API.Add_Action" param="table[
+            $id = 'ig_consortium_open_terminal',
+            $section = 'main',
+            $text = {998422, 1004},
+            $mouseover = {998422, 1920},
+            $callback = OpenTerminalFromInteract
+          ]"/>
+        </do_elseif>
+      </actions>
+    </cue>
+
+    <cue name="OpenStationFromInteract" instantiate="true" namespace="this">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Ensure_Defaults"/>
+        <set_value name="$st" exact="event.param.$object"/>
+        <set_value name="global.$IG_CON.$UIState.$StatusMsg" exact="''"/>
+        <do_if value="$st.exists and not global.$IG_CON.$Stations.{$st}?">
+          <do_if value="$st.owner == faction.player">
+            <signal_cue_instantly cue="md.IG_Consortium.Register_Player_Station" param="table[$Station = $st]"/>
+          </do_if>
+          <do_else>
+            <signal_cue_instantly cue="md.IG_Consortium.Register_Single_Station" param="table[$Station = $st]"/>
+          </do_else>
+        </do_if>
+        <set_value name="global.$IG_CON.$UIState.$SelectedStation" exact="$st"/>
+        <set_value name="global.$IG_CON.$UIState.$FocusMode" exact="true"/>
+        <set_value name="global.$IG_CON.$UIState.$Tab" exact="if global.$IG_CON_Cfg.$UseSimpleMenuFallback then 'station' else 'exchange'"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OpenTerminalFromInteract" instantiate="true">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Ensure_Defaults"/>
+        <set_value name="global.$IG_CON.$UIState.$FocusMode" exact="false"/>
+        <set_value name="global.$IG_CON.$UIState.$Tab" exact="'exchange'"/>
+        <set_value name="global.$IG_CON.$UIState.$StatusMsg" exact="''"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <!-- Extension Options Menu builder -->
+    <cue name="BuildOptionsMenu" instantiate="true">
+      <conditions>
+        <event_cue_signalled/>
+      </conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Ensure_Defaults"/>
+        <do_if value="global.$IG_CON.$BridgeStatus == 'pending'">
+          <raise_lua_event name="'IG_Consortium.Probe'"/>
+        </do_if>
+
+        <!-- Launch full terminal button -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1919}, $mouseOverText = {998422, 1920}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_open',
+          $text = table[$text = {998422, 1004}, $halign = 'center'],
+          $onClick = OnOpenTerminalButton
+        ]"/>
+
+        <!-- Enable toggle -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1901}, $mouseOverText = {998422, 1902}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_enabled',
+          $echo = '$Enabled',
+          $text = table[$text = if global.$IG_CON_Cfg.$Enabled then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
+        <!-- Share step -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1903}, $mouseOverText = {998422, 1904}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_step',
+          $text = table[$text = {998422, 1922}.[global.$IG_CON_Cfg.$ShareStep], $halign = 'center'],
+          $onClick = OnOptStep
+        ]"/>
+
+        <!-- Clearing fee (1% / 2%) -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1923}, $mouseOverText = {998422, 1924}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_clearing',
+          $text = table[$text = {998422, 1925}.[global.$IG_CON_Cfg.$ClearingFeePct], $halign = 'center'],
+          $onClick = OnOptClearing
+        ]"/>
+
+        <!-- Cycle slider -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1905}, $mouseOverText = {998422, 1906}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Slider" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_cycle',
+          $echo = '$CycleMinutes',
+          $min = 5,
+          $max = 60,
+          $step = 5,
+          $start = global.$IG_CON_Cfg.$CycleMinutes,
+          $suffix = {998422, 1010},
+          $onSliderCellConfirm = OnOptSlider
+        ]"/>
+
+        <!-- Notifications -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1911}, $mouseOverText = {998422, 1912}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_notify',
+          $echo = '$NotifyPlayer',
+          $text = table[$text = if global.$IG_CON_Cfg.$NotifyPlayer then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
+        <!-- War Shock -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1907}, $mouseOverText = {998422, 1908}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_war',
+          $echo = '$WarShockEnabled',
+          $text = table[$text = if global.$IG_CON_Cfg.$WarShockEnabled then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
+        <!-- Antitrust Coalition -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1909}, $mouseOverText = {998422, 1910}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_at',
+          $echo = '$AntitrustEnabled',
+          $text = table[$text = if global.$IG_CON_Cfg.$AntitrustEnabled then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
+        <!-- Debug Log -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1913}, $mouseOverText = {998422, 1914}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_debug',
+          $echo = '$DebugLog',
+          $text = table[$text = if global.$IG_CON_Cfg.$DebugLog then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
+        <!-- Legacy Simple Menu fallback -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 2162}, $mouseOverText = {998422, 2163}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 2,
+          $id = 'ig_con_opt_fallback',
+          $echo = '$UseSimpleMenuFallback',
+          $text = table[$text = if global.$IG_CON_Cfg.$UseSimpleMenuFallback then {998422, 1005} else {998422, 1006}, $halign = 'center'],
+          $onClick = OnOptToggle
+        ]"/>
+
+        <!-- Bridge Status -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1921}]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = global.$IG_CON.$BridgeStatus]"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOpenTerminalButton" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Ensure_Defaults"/>
+        <set_value name="global.$IG_CON.$UIState.$FocusMode" exact="false"/>
+        <set_value name="global.$IG_CON.$UIState.$Tab" exact="'exchange'"/>
+        <set_value name="global.$IG_CON.$UIState.$StatusMsg" exact="''"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOptToggle" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <do_if value="event.param.$echo?">
+          <set_value name="$k" exact="event.param.$echo"/>
+          <set_value name="global.$IG_CON_Cfg.{$k}" exact="not global.$IG_CON_Cfg.{$k}"/>
+        </do_if>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOptStep" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON_Cfg.$ShareStep" exact="if global.$IG_CON_Cfg.$ShareStep == 10 then 5 else 10"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOptClearing" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON_Cfg.$ClearingFeePct" exact="if global.$IG_CON_Cfg.$ClearingFeePct == 2 then 1 else 2"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOptSlider" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <do_if value="event.param.$echo?">
+          <set_value name="$k" exact="event.param.$echo"/>
+          <set_value name="global.$IG_CON_Cfg.{$k}" exact="(event.param.$value)i"/>
+        </do_if>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
+      </actions>
+    </cue>
+
+    <!-- =================================================================== -->
+    <!-- Main Standalone Terminal Menu (6 columns)                           -->
+    <!-- =================================================================== -->
+
+    <cue name="OpenMainTerminal" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Ensure_Defaults"/>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$tab" exact="$ui.$Tab"/>
+        <set_value name="$step" exact="global.$IG_CON_Cfg.$ShareStep"/>
+
+        <do_if value="not global.$IG_CON_Cfg.$UseSimpleMenuFallback">
+          <signal_cue_instantly cue="md.IG_Consortium.Build_UI_Snapshot" param="table[
+            $StartTab = $tab,
+            $Station = $ui.$SelectedStation,
+            $OpenMenu = true
+          ]"/>
+        </do_if>
+        <do_else>
+
+        <signal_cue_instantly cue="md.Simple_Menu_API.Create_Menu" param="table[
+          $id = 'ig_consortium_terminal',
+          $columns = 6,
+          $title = {998422, 1001},
+          $width = 1150,
+          $height = 720
+        ]"/>
+
+        <!-- Set clean column widths -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Call_Table_Method" param="table[$method = 'setColWidthPercent', $col = 2, $width = 16]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Call_Table_Method" param="table[$method = 'setColWidthPercent', $col = 3, $width = 16]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Call_Table_Method" param="table[$method = 'setColWidthPercent', $col = 4, $width = 16]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Call_Table_Method" param="table[$method = 'setColWidthPercent', $col = 5, $width = 14]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Call_Table_Method" param="table[$method = 'setColWidthPercent', $col = 6, $width = 14]"/>
+
+        <!-- Fixed Row 1: Top Navigation Tabs -->
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$fixed = true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $echo = 'exchange', $bgColor = if ($tab == 'exchange' or $tab == 'station') then 'Color.button_background_active' else 'Color.button_background_default', $text = table[$text = {998422, 1101}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 2, $echo = 'portfolio', $bgColor = if $tab == 'portfolio' then 'Color.button_background_active' else 'Color.button_background_default', $text = table[$text = {998422, 1102}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $echo = 'council', $bgColor = if $tab == 'council' then 'Color.button_background_active' else 'Color.button_background_default', $text = table[$text = {998422, 1103}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $echo = 'auctions', $bgColor = if $tab == 'auctions' then 'Color.button_background_active' else 'Color.button_background_default', $text = table[$text = {998422, 1104}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $echo = 'settings', $bgColor = if $tab == 'settings' then 'Color.button_background_active' else 'Color.button_background_default', $text = table[$text = {998422, 1105}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $text = table[$text = {998422, 1009}, $halign = 'center'], $onClick = OnRefreshTerminal]"/>
+
+        <!-- Fixed Row 2: Player Tier & Assets Banner + Analytics Button -->
+        <set_value name="$TierText" exact="{998422, 1201}"/>
+        <do_if value="global.$IG_CON.$PlayerTier == 2"><set_value name="$TierText" exact="{998422, 1202}"/></do_if>
+        <do_elseif value="global.$IG_CON.$PlayerTier == 3"><set_value name="$TierText" exact="{998422, 1203}"/></do_elseif>
+        <do_elseif value="global.$IG_CON.$PlayerTier ge 4"><set_value name="$TierText" exact="{998422, 1204}"/></do_elseif>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$fixed = true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[
+          $col = 1,
+          $colSpan = 5,
+          $text = {998422, 1210}.[$TierText, global.$IG_CON.$PlayerInfluencePct, global.$IG_CON.$PlayerRank, (global.$IG_CON.$TotalPortfolioVal / 1Cr)i, (player.money / 1Cr)i]
+        ]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[
+          $col = 6,
+          $echo = 'macro',
+          $text = table[$text = {998422, 2101}, $halign = 'center'],
+          $onClick = OnOpenAnalytics
+        ]"/>
+
+        <!-- Fixed Row 3: Guarantee Fund & Membership Banner -->
+        <set_value name="$pRecBanner" exact="if global.$IG_CON.$Factions.{faction.player}? then global.$IG_CON.$Factions.{faction.player} else null"/>
+        <set_value name="$PMemTxt" exact="if global.$IG_CON.$PlayerMember then {998422, 1851} else (if $pRecBanner != null and $pRecBanner.$MemberStatus == 'applicant' then {998422, 1853} else {998422, 1201})"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false, $fixed = true]"/>
+        <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[
+          $col = 1,
+          $colSpan = 6,
+          $text = {998422, 1212}.[(global.$IG_CON.$GuaranteeFund / 1Cr)i, global.$IG_CON_Cfg.$ClearingFeePct, global.$IG_CON.$MemberCount, $PMemTxt]
+        ]"/>
+
+        <!-- Antitrust Alert Banner -->
+        <do_if value="global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1827}.[global.$IG_CON.$AntitrustSurchargePct]]"/>
+        </do_if>
+
+        <!-- Status message line (if any) -->
+        <do_if value="$ui.$StatusMsg != ''">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = $ui.$StatusMsg]"/>
+        </do_if>
+
+        <!-- =================== TAB: EXCHANGE =================== -->
+        <do_if value="$tab == 'exchange'">
+          <!-- Filter Bar Row 1 -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $echo = 'all', $text = table[$text = {998422, 1301}, $halign = 'center'], $onClick = OnSetFilter]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 2, $echo = 'profit', $text = table[$text = {998422, 1302}, $halign = 'center'], $onClick = OnSetFilter]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $echo = 'mine', $text = table[$text = {998422, 1303}, $halign = 'center'], $onClick = OnSetFilter]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $echo = 'discount', $text = table[$text = {998422, 1304}, $halign = 'center'], $onClick = OnSetFilter]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $echo = -1, $text = table[$text = {998422, 1318}, $halign = 'center'], $onClick = OnPageDelta]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = 1, $text = table[$text = {998422, 1319}, $halign = 'center'], $onClick = OnPageDelta]"/>
+
+          <!-- Filter Bar Row 2: Faction owner & Sort mode -->
+          <set_value name="$FacFiltLbl" exact="if $ui.$FactionFilter != null then $ui.$FactionFilter.knownname else {998422, 1301}"/>
+          <set_value name="$SortLbl" exact="{998422, 1332}"/>
+          <do_if value="$ui.$SortMode == 'roi'"><set_value name="$SortLbl" exact="{998422, 1333}"/></do_if>
+          <do_elseif value="$ui.$SortMode == 'mine'"><set_value name="$SortLbl" exact="{998422, 1334}"/></do_elseif>
+          <do_elseif value="$ui.$SortMode == 'discount'"><set_value name="$SortLbl" exact="{998422, 1335}"/></do_elseif>
+          <do_elseif value="$ui.$SortMode == 'float'"><set_value name="$SortLbl" exact="{998422, 1337}"/></do_elseif>
+          <do_elseif value="$ui.$SortMode == 'pe'"><set_value name="$SortLbl" exact="{998422, 1338}"/></do_elseif>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $text = table[$text = {998422, 1330}.[$FacFiltLbl], $halign = 'center'], $onClick = OnCycleFactionFilter]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $text = table[$text = {998422, 1331}.[$SortLbl], $halign = 'center'], $onClick = OnCycleSortMode]"/>
+
+          <!-- Column Headers -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1305}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = {998422, 1306}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = {998422, 1307}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = {998422, 1308}.[$step]]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = {998422, 1309}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 6, $text = {998422, 1310}]"/>
+
+          <!-- Collect filtered & sorted stations (paginated: 20 rows per page for zero UI lag) -->
+          <set_value name="$Matches" exact="[]"/>
+          <set_value name="$SortKeys" exact="table[]"/>
+          <do_all exact="global.$IG_CON.$StationList.count" counter="$i">
+            <set_value name="$st" exact="global.$IG_CON.$StationList.{$i}"/>
+            <do_if value="$st.exists and global.$IG_CON.$Stations.{$st}?">
+              <set_value name="$r" exact="global.$IG_CON.$Stations.{$st}"/>
+              <set_value name="$Ok" exact="false"/>
+              <do_if value="$ui.$Filter == 'all' and $r.$Owner != faction.player">
+                <set_value name="$Ok" exact="true"/>
+              </do_if>
+              <do_elseif value="$ui.$Filter == 'profit' and $r.$Owner != faction.player and $r.$AvgProfit gt 0Cr">
+                <set_value name="$Ok" exact="true"/>
+              </do_elseif>
+              <do_elseif value="$ui.$Filter == 'mine' and $r.$PlayerPct gt 0 and $r.$Owner != faction.player">
+                <set_value name="$Ok" exact="true"/>
+              </do_elseif>
+              <do_elseif value="$ui.$Filter == 'discount' and $r.$Owner != faction.player and ($r.$WarDiscountPct gt 0 or $r.$OnAuction)">
+                <set_value name="$Ok" exact="true"/>
+              </do_elseif>
+              <do_if value="$Ok and $ui.$FactionFilter != null and $r.$Owner != $ui.$FactionFilter">
+                <set_value name="$Ok" exact="false"/>
+              </do_if>
+              <do_if value="$Ok">
+                <append_to_list name="$Matches" exact="$st"/>
+                <do_if value="$ui.$SortMode == 'roi'">
+                  <set_value name="$SortKeys.{$st}" exact="if $r.$Val gt 0Cr then (($r.$AvgProfit / 1Cr)f * 10000.0) / ($r.$Val / 1Cr)f else 0.0"/>
+                </do_if>
+                <do_elseif value="$ui.$SortMode == 'mine'">
+                  <set_value name="$SortKeys.{$st}" exact="$r.$PlayerPct"/>
+                </do_elseif>
+                <do_elseif value="$ui.$SortMode == 'discount'">
+                  <set_value name="$SortKeys.{$st}" exact="$r.$WarDiscountPct * 10 + (if $r.$OnAuction then 100 else 0)"/>
+                </do_elseif>
+                <do_elseif value="$ui.$SortMode == 'float'">
+                  <set_value name="$SortKeys.{$st}" exact="if $r.$FreeFloat? then $r.$FreeFloat else 0"/>
+                </do_elseif>
+                <do_elseif value="$ui.$SortMode == 'pe'">
+                  <set_value name="$SortKeys.{$st}" exact="if $r.$PE? and $r.$PE gt 0 then 10000 - $r.$PE else 0"/>
+                </do_elseif>
+                <do_else>
+                  <set_value name="$SortKeys.{$st}" exact="$r.$Val / 1Cr"/>
+                </do_else>
+              </do_if>
+            </do_if>
+          </do_all>
+
+          <do_if value="$Matches.count gt 1">
+            <sort_list list="$Matches" sortbyvalue="$SortKeys.{loop.element}" sortdescending="true"/>
+          </do_if>
+
+          <set_value name="$FilterLbl" exact="{998422, 1301}"/>
+          <do_if value="$ui.$Filter == 'profit'"><set_value name="$FilterLbl" exact="{998422, 1302}"/></do_if>
+          <do_elseif value="$ui.$Filter == 'mine'"><set_value name="$FilterLbl" exact="{998422, 1303}"/></do_elseif>
+          <do_elseif value="$ui.$Filter == 'discount'"><set_value name="$FilterLbl" exact="{998422, 1304}"/></do_elseif>
+
+          <set_value name="$PerPage" exact="20"/>
+          <set_value name="$MaxPage" exact="[($Matches.count + $PerPage - 1) / $PerPage, 1].max"/>
+          <do_if value="$ui.$Page gt $MaxPage"><set_value name="$ui.$Page" exact="$MaxPage"/></do_if>
+          <do_if value="$ui.$Page lt 1"><set_value name="$ui.$Page" exact="1"/></do_if>
+          <set_value name="$StartIdx" exact="(($ui.$Page - 1) * $PerPage) + 1"/>
+          <set_value name="$EndIdx" exact="[$StartIdx + $PerPage - 1, $Matches.count].min"/>
+
+          <do_if value="$Matches.count == 0">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1312}]"/>
+          </do_if>
+          <do_else>
+            <do_all exact="($EndIdx - $StartIdx) + 1" counter="$k">
+              <set_value name="$st" exact="$Matches.{$StartIdx + $k - 1}"/>
+              <set_value name="$r" exact="global.$IG_CON.$Stations.{$st}"/>
+              <set_value name="$oRec" exact="if global.$IG_CON.$Factions.{$r.$Owner}? then global.$IG_CON.$Factions.{$r.$Owner} else null"/>
+              <set_value name="$Tag" exact="''"/>
+              <do_if value="$r.$IsStrategic"><set_value name="$Tag" exact="' ' + {998422, 1314}"/></do_if>
+              <do_if value="$r.$OnAuction"><set_value name="$Tag" exact="$Tag + ' ' + {998422, 1316}"/></do_if>
+              <do_if value="$r.$WarDiscountPct gt 0"><set_value name="$Tag" exact="$Tag + ' ' + {998422, 1317}.[$r.$WarDiscountPct]"/></do_if>
+              <do_if value="$oRec != null and $oRec.$WarWithPlayer"><set_value name="$Tag" exact="$Tag + ' ' + {998422, 1321}"/></do_if>
+              <do_if value="$oRec != null and $oRec.$SanctionedCycles gt 0"><set_value name="$Tag" exact="$Tag + ' ' + {998422, 1322}"/></do_if>
+
+              <set_value name="$oRating" exact="if $oRec != null and $oRec.$CreditRating? then $oRec.$CreditRating else 'A'"/>
+              <set_value name="$ff" exact="if $r.$FreeFloat? then $r.$FreeFloat else [100 - $r.$PlayerPct - $r.$NpcPct, 0].max"/>
+              <set_value name="$mktMult" exact="if $r.$MarketMult? then $r.$MarketMult else 100"/>
+              <set_value name="$mktDelta" exact="$mktMult - 100"/>
+              <set_value name="$mktTag" exact="if $mktDelta gt 0 then ' (+' + $mktDelta + '%)' else (if $mktDelta lt 0 then ' (' + $mktDelta + '%)' else '')"/>
+              <set_value name="$pe" exact="if $r.$PE? then $r.$PE else 0"/>
+              <set_value name="$peTxt" exact="if $pe gt 0 then $pe else '-'"/>
+
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = $r.$Name + $Tag]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = if $r.$Sector != null then $r.$Sector.knownname else '?']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = (if $r.$Owner != null then $r.$Owner.knownname else '?') + ' [' + $oRating + ']']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = (($r.$PricePerPct * $step) / 1Cr)i + {998422, 1012} + $mktTag]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = $r.$PlayerPct + '% | F:' + $ff + '% | P/E:' + $peTxt, $mouseOverText = {998422, 1441}.[($r.$AvgProfit / 1Cr)i]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $st, $text = table[$text = {998422, 1311}, $halign = 'center'], $onClick = OnOpenStation]"/>
+            </do_all>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1320}.[$ui.$Page, $MaxPage] + ' | ' + {998422, 1313}.[($EndIdx - $StartIdx) + 1, $Matches.count, $FilterLbl] + ' | ' + {998422, 1336}.[$SortLbl, $FacFiltLbl]]"/>
+          </do_else>
+        </do_if>
+
+        <!-- =================== TAB: STATION DETAIL =================== -->
+        <do_elseif value="$tab == 'station'">
+          <set_value name="$st" exact="$ui.$SelectedStation"/>
+          <do_if value="$st == null or not $st.exists">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1416}]"/>
+          </do_if>
+          <do_elseif value="not global.$IG_CON.$Stations.{$st}?">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1421}.[$st.owner.knownname]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $echo = 'exchange', $text = table[$text = {998422, 1007}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $echo = 'council', $text = table[$text = {998422, 1103}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+          </do_elseif>
+          <do_else>
+            <set_value name="$r" exact="global.$IG_CON.$Stations.{$st}"/>
+            <set_value name="$oRec" exact="if global.$IG_CON.$Factions.{$r.$Owner}? then global.$IG_CON.$Factions.{$r.$Owner} else null"/>
+            <set_value name="$IsFrozen" exact="($r.$Owner != faction.player and ($oRec != null and $oRec.$WarWithPlayer))"/>
+            <set_value name="$Free" exact="[100 - $r.$PlayerPct - $r.$NpcPct, 0].max"/>
+            <set_value name="$ff" exact="if $r.$FreeFloat? then $r.$FreeFloat else $Free"/>
+            <set_value name="$mktMult" exact="if $r.$MarketMult? then $r.$MarketMult else 100"/>
+            <set_value name="$pe" exact="if $r.$PE? then $r.$PE else 0"/>
+            <set_value name="$peTxt" exact="if $pe gt 0 then $pe else '-'"/>
+            <set_value name="$oRating" exact="if $oRec != null and $oRec.$CreditRating? then $oRec.$CreditRating else 'A'"/>
+            <set_value name="$oTreas" exact="if $oRec != null and $oRec.$Treasury? then $oRec.$Treasury else 0Cr"/>
+            <set_value name="$oDebt" exact="if $oRec != null and $oRec.$Debt? then $oRec.$Debt else 0Cr"/>
+            <set_value name="$oNet" exact="if $oRec != null and $oRec.$LastCycleNet? then $oRec.$LastCycleNet else 0Cr"/>
+            <set_value name="$secName" exact="if $r.$Sector != null then $r.$Sector.knownname else '?'"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 5, $text = {998422, 1401} + ': ' + $r.$Name + (if $r.$IsStrategic then ' ' + {998422, 1314} else '') + (if $IsFrozen then ' ' + {998422, 1321} else '')]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $st, $text = table[$text = {998422, 2102}, $halign = 'center'], $onClick = OnOpenStationAnalytics]"/>
+
+            <do_if value="$IsFrozen">
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1419}.[$r.$Owner.knownname]]"/>
+            </do_if>
+            <do_if value="$oRec != null and $oRec.$SanctionedCycles gt 0">
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1420}.[$r.$Owner.knownname, $oRec.$SanctionedCycles]]"/>
+            </do_if>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1402}.[$r.$Owner.knownname, $oRating, $secName]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $colSpan = 3, $text = {998422, 1405}.[$r.$PlayerPct, $r.$OwnerPct, $ff]]"/>
+
+            <!-- Ownership Structure StatusBar -->
+            <set_value name="$ExtPct" exact="[$r.$PlayerPct + $r.$NpcPct, 100].min"/>
+            <set_value name="$OwnBarTxt" exact="{998422, 2140}.[$r.$PlayerPct, $r.$NpcPct, $r.$OwnerPct]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $OwnBarTxt]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar" param="table[
+              $col = 3,
+              $colSpan = 4,
+              $start = $r.$PlayerPct,
+              $current = $ExtPct,
+              $max = 100,
+              $valueColor = 'Color.statusbar_value_default',
+              $posChangeColor = 'Color.statusbar_value_orange',
+              $negChangeColor = 'Color.statusbar_diff_neg_default',
+              $markerColor = 'Color.statusbar_marker_default',
+              $mouseOverText = $OwnBarTxt
+            ]"/>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1403}.[($r.$BaseVal / 1Cr)i]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $colSpan = 3, $text = {998422, 1404}.[($r.$Val / 1Cr)i, ($r.$AvgProfit / 1Cr)i]]"/>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1406}.[($r.$RevCycle / 1Cr)i, ($r.$CostCycle / 1Cr)i, (($r.$RevCycle - $r.$CostCycle) / 1Cr)i]]"/>
+
+            <!-- Valuation Metrics: P/E, Market Impulse, Free Float -->
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1439}.[$peTxt, $mktMult, $ff]]"/>
+
+            <!-- Named State Shareholders (cross-holdings / player IPO holders) -->
+            <do_if value="$r.$NpcHolders? and $r.$NpcHolders.keys.count gt 0">
+              <set_value name="$nhKeys" exact="$r.$NpcHolders.keys.list"/>
+              <set_value name="$nhStr" exact="''"/>
+              <do_all exact="$nhKeys.count" counter="$nhi">
+                <set_value name="$nhf" exact="$nhKeys.{$nhi}"/>
+                <set_value name="$nhR" exact="if global.$IG_CON.$Factions.{$nhf}? and global.$IG_CON.$Factions.{$nhf}.$CreditRating? then ' [' + global.$IG_CON.$Factions.{$nhf}.$CreditRating + ']' else ''"/>
+                <set_value name="$nhFrozen" exact="if ($nhf.hasrelation.enemy.{$r.$Owner} or $r.$Owner.hasrelation.enemy.{$nhf}) then ' ' + {998422, 1321} else ''"/>
+                <set_value name="$nhStr" exact="$nhStr + (if $nhi gt 1 then ', ' else '') + $nhf.knownname + ' ' + $r.$NpcHolders.{$nhf} + '%' + $nhR + $nhFrozen"/>
+              </do_all>
+              <set_value name="$nhLblId" exact="if $r.$Owner == faction.player then 1438 else 1430"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = (if $r.$Owner == faction.player then {998422, 1438} else {998422, 1430}).[$nhStr]]"/>
+            </do_if>
+
+            <do_if value="$r.$PlayerPct gt 0 and $r.$Owner != faction.player and not $IsFrozen">
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1424}]"/>
+            </do_if>
+
+            <!-- NPC station trading & governance -->
+            <do_if value="$r.$Owner != faction.player">
+              <!-- Owner Sovereign Finance line -->
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1440}.[$r.$Owner.knownname, $oRating, ($oTreas / 1Cr)i, ($oDebt / 1Cr)i, ($oNet / 1Cr)i]]"/>
+
+              <set_value name="$BuyBlock" exact="if $ff gt 0 then [$step, $ff].min else $step"/>
+              <signal_cue_instantly cue="md.IG_Consortium.Calc_Buy_Quote" param="table[$Station = $st, $Qty = $BuyBlock]"/>
+              <set_value name="$q" exact="global.$IG_CON.$Quote"/>
+              <set_value name="$BuyCost" exact="$q.$BuyCost"/>
+              <set_value name="$SellGross" exact="($r.$PricePerPct * $step * 95) / 100"/>
+              <set_value name="$SellRev" exact="$SellGross - (($SellGross * global.$IG_CON_Cfg.$ClearingFeePct) / 100)"/>
+              <do_if value="$ff le 0">
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1437}]"/>
+              </do_if>
+              <do_if value="$q.$HasControlPrem and $ff gt 0">
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1409}]"/>
+              </do_if>
+              <do_if value="$q.$AntitrustFeePct gt 0">
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1417}.[$q.$AntitrustFeePct]]"/>
+              </do_if>
+              <do_if value="$q.$WarDiscPct gt 0">
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1418}.[$q.$WarDiscPct]]"/>
+              </do_if>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = (not $IsFrozen and $ff gt 0), $echo = table[$Station = $st, $Qty = $BuyBlock], $text = table[$text = {998422, 1407}.[$BuyBlock, ($BuyCost / 1Cr)i], $halign = 'center'], $onClick = OnBuyShares]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = (not $IsFrozen and $r.$PlayerPct gt 0), $echo = table[$Station = $st, $Qty = $step], $text = table[$text = {998422, 1408}.[$step, ($SellRev / 1Cr)i], $halign = 'center'], $onClick = OnSellShares]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $echo = 'exchange', $text = table[$text = {998422, 1007}, $halign = 'center'], $onClick = OnSwitchTab]"/>
+
+              <!-- 50%+ Managing Partner Panel (localized real-world directives) -->
+              <set_value name="$ModeLbl" exact="{998422, 1513}"/>
+              <do_if value="$r.$ControlMode == 'sales'"><set_value name="$ModeLbl" exact="{998422, 1514}"/></do_if>
+              <do_elseif value="$r.$ControlMode == 'supply'"><set_value name="$ModeLbl" exact="{998422, 1515}"/></do_elseif>
+              <do_elseif value="$r.$ControlMode == 'defense_repair'"><set_value name="$ModeLbl" exact="{998422, 1516}"/></do_elseif>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1501} + ' - ' + {998422, 1506}.[$ModeLbl]]"/>
+
+              <do_if value="$r.$PlayerPct ge 50 and not $IsFrozen">
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $echo = table[$Station = $st, $Mode = 'balanced'], $text = table[$text = {998422, 1502}, $halign = 'center'], $onClick = OnSetMode]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $echo = table[$Station = $st, $Mode = 'sales'], $text = table[$text = {998422, 1503}, $halign = 'center'], $onClick = OnSetMode]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $echo = table[$Station = $st, $Mode = 'supply'], $text = table[$text = {998422, 1504}, $halign = 'center'], $onClick = OnSetMode]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $echo = table[$Station = $st, $Mode = 'defense_repair'], $text = table[$text = {998422, 1505}, $halign = 'center'], $onClick = OnSetMode]"/>
+              </do_if>
+
+              <!-- 90%+ Takeover -->
+              <set_value name="$TakeFee" exact="($r.$BaseVal * 15) / 100"/>
+              <set_value name="$AtBlocked" exact="(global.$IG_CON_Cfg.$AntitrustEnabled and global.$IG_CON.$AntitrustActive and global.$IG_CON.$AntitrustLeader == faction.player)"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1509}.[($TakeFee / 1Cr)i]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $echo = $st, $active = (global.$IG_CON.$PlayerMember and not $IsFrozen and $r.$PlayerPct ge 90 and not $AtBlocked and (not $r.$IsStrategic or global.$IG_CON.$PlayerTier ge 4)), $text = table[$text = {998422, 1507}, $halign = 'center'], $onClick = OnAcquireStation]"/>
+
+              <!-- Direct Senate Proposals targeting this station/sector -->
+              <set_value name="$CanPropSt" exact="(not global.$IG_CON.$Council.$Active and global.$IG_CON.$PlayerMember and global.$IG_CON.$PlayerTier ge 3 and not $IsFrozen)"/>
+              <set_value name="$CanAucSt" exact="($CanPropSt and not $r.$OnAuction and not $r.$IsStrategic and $r.$OwnerPct ge 20)"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1436}]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $active = $CanPropSt, $echo = table[$Type = 'subsidy', $Station = $st], $text = table[$text = {998422, 1870}, $halign = 'center'], $onClick = OnProposeStationRes]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $active = $CanAucSt, $echo = table[$Type = 'auction', $Station = $st], $text = table[$text = {998422, 1871}, $halign = 'center'], $onClick = OnProposeStationRes]"/>
+            </do_if>
+
+            <!-- Player-owned station IPO / Auction / Buyback -->
+            <do_else>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = table[$Station = $st, $Pct = 20], $text = table[$text = {998422, 1603}, $halign = 'center'], $onClick = OnLaunchIPO]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = table[$Station = $st, $Pct = 30], $text = table[$text = {998422, 1604}, $halign = 'center'], $onClick = OnLaunchIPO]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = $st, $text = table[$text = {998422, 1605}, $halign = 'center'], $onClick = OnListAuction]"/>
+              <do_if value="$r.$IpoPct gt 0">
+                <set_value name="$BbBase" exact="($r.$PricePerPct * 10 * 110) / 100"/>
+                <set_value name="$BbCost" exact="$BbBase + (($BbBase * global.$IG_CON_Cfg.$ClearingFeePct) / 100)"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1610}.[$r.$IpoPct]]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $echo = table[$Station = $st, $Pct = 10], $text = table[$text = {998422, 1607}.[10, ($BbCost / 1Cr)i], $halign = 'center'], $onClick = OnBuybackIPO]"/>
+              </do_if>
+            </do_else>
+
+            <!-- Optional Extra UI API real trade history summary -->
+            <do_if value="global.$IG_CON.$HasExtraUI">
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 4, $text = {998422, 1431}]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $echo = $st, $text = table[$text = {998422, 1432}, $halign = 'center'], $onClick = OnRequestTradeLog]"/>
+              <do_if value="global.$IG_CON.$TradeLogCache.$Station == $st and global.$IG_CON.$TradeLogCache.$Text != ''">
+                <set_value name="$tlRaw" exact="global.$IG_CON.$TradeLogCache.$Text"/>
+                <set_value name="$tlDisp" exact="$tlRaw"/>
+                <do_if value="$tlRaw == 'loading'"><set_value name="$tlDisp" exact="{998422, 1433}"/></do_if>
+                <do_elseif value="$tlRaw == 'empty'"><set_value name="$tlDisp" exact="{998422, 1434}"/></do_elseif>
+                <do_elseif value="$tlRaw == 'unavailable'"><set_value name="$tlDisp" exact="{998422, 1435}"/></do_elseif>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = $tlDisp]"/>
+              </do_if>
+            </do_if>
+          </do_else>
+        </do_elseif>
+
+        <!-- =================== TAB: PORTFOLIO / IPO =================== -->
+        <do_elseif value="$tab == 'portfolio'">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1611}.[(global.$IG_CON.$TotalPortfolioVal / 1Cr)i, ((global.$IG_CON.$LastDivIncome - global.$IG_CON.$LastDivPaid) / 1Cr)i]]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1601}]"/>
+
+          <set_value name="$HeldCount" exact="0"/>
+          <do_all exact="global.$IG_CON.$StationList.count" counter="$i">
+            <set_value name="$st" exact="global.$IG_CON.$StationList.{$i}"/>
+            <do_if value="$st.exists and global.$IG_CON.$Stations.{$st}?">
+              <set_value name="$r" exact="global.$IG_CON.$Stations.{$st}"/>
+              <do_if value="$r.$PlayerPct gt 0 and $r.$Owner != faction.player and $HeldCount lt 20">
+                <set_value name="$HeldCount" operation="add" exact="1"/>
+                <set_value name="$oRec" exact="if global.$IG_CON.$Factions.{$r.$Owner}? then global.$IG_CON.$Factions.{$r.$Owner} else null"/>
+                <set_value name="$pTag" exact="if $oRec != null and $oRec.$WarWithPlayer then ' ' + {998422, 1321} else ''"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $r.$Name + $pTag]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = $r.$PlayerPct + '%']"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $colSpan = 2, $text = (($r.$Val * $r.$PlayerPct / 100) / 1Cr)i + {998422, 1012}]"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $st, $text = table[$text = {998422, 1311}, $halign = 'center'], $onClick = OnOpenStation]"/>
+              </do_if>
+            </do_if>
+          </do_all>
+          <do_if value="$HeldCount == 0">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1608}]"/>
+          </do_if>
+
+          <!-- Guarantee Fund Finances: Credit Line & Consortium Bonds -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1620}]"/>
+          <do_if value="not global.$IG_CON.$PlayerMember">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1637}]"/>
+          </do_if>
+          <do_else>
+            <set_value name="$UnfrozenVal" exact="0Cr"/>
+            <do_all exact="global.$IG_CON.$StationList.count" counter="$fi">
+              <set_value name="$fst" exact="global.$IG_CON.$StationList.{$fi}"/>
+              <do_if value="$fst.exists and global.$IG_CON.$Stations.{$fst}?">
+                <set_value name="$fr" exact="global.$IG_CON.$Stations.{$fst}"/>
+                <set_value name="$foRec" exact="if global.$IG_CON.$Factions.{$fr.$Owner}? then global.$IG_CON.$Factions.{$fr.$Owner} else null"/>
+                <do_if value="$fr.$Owner != faction.player and $fr.$PlayerPct gt 0 and ($foRec == null or not $foRec.$WarWithPlayer)">
+                  <set_value name="$UnfrozenVal" operation="add" exact="($fr.$Val * $fr.$PlayerPct) / 100"/>
+                </do_if>
+              </do_if>
+            </do_all>
+            <set_value name="$MaxLoan" exact="[$UnfrozenVal / 2, global.$IG_CON.$GuaranteeFund / 2].min"/>
+            <set_value name="$Loan" exact="global.$IG_CON.$Loan"/>
+            <set_value name="$Bonds" exact="global.$IG_CON.$Bonds"/>
+
+            <do_if value="$Loan.$Principal le 0Cr">
+              <set_value name="$Loan25" exact="[($UnfrozenVal * 25) / 100, $MaxLoan].min"/>
+              <set_value name="$Loan50" exact="[($UnfrozenVal * 50) / 100, $MaxLoan].min"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1621}.[($MaxLoan / 1Cr)i]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $active = ($Loan25 ge 500000Cr), $echo = 25, $text = table[$text = {998422, 1623}.[($Loan25 / 1Cr)i], $halign = 'center'], $onClick = OnTakeLoan]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $active = ($Loan50 ge 500000Cr), $echo = 50, $text = table[$text = {998422, 1624}.[($Loan50 / 1Cr)i], $halign = 'center'], $onClick = OnTakeLoan]"/>
+            </do_if>
+            <do_else>
+              <set_value name="$HalfDebt" exact="$Loan.$Principal / 2"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1622}.[($Loan.$Principal / 1Cr)i, $Loan.$RatePct, $Loan.$CyclesLeft]]"/>
+              <!-- Collateral Coverage StatusBar (125% safe threshold) -->
+              <set_value name="$CovPct" exact="if $Loan.$Principal gt 0Cr then [(($UnfrozenVal * 100) / $Loan.$Principal)i, 250].min else 0"/>
+              <set_value name="$CovTxt" exact="{998422, 2141}.[$CovPct]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $CovTxt]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar" param="table[
+                $col = 3,
+                $colSpan = 4,
+                $start = 125,
+                $current = $CovPct,
+                $max = 250,
+                $valueColor = 'Color.statusbar_value_default',
+                $posChangeColor = 'Color.statusbar_diff_pos_default',
+                $negChangeColor = 'Color.statusbar_diff_neg_default',
+                $markerColor = 'Color.statusbar_marker_default',
+                $mouseOverText = $CovTxt
+              ]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $active = (player.money ge $HalfDebt), $echo = 'half', $text = table[$text = {998422, 1625}.[($HalfDebt / 1Cr)i], $halign = 'center'], $onClick = OnRepayLoan]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $active = (player.money ge $Loan.$Principal), $echo = 'full', $text = table[$text = {998422, 1626}.[($Loan.$Principal / 1Cr)i], $halign = 'center'], $onClick = OnRepayLoan]"/>
+            </do_else>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1627}.[($Bonds.$Principal / 1Cr)i, $Bonds.$CouponPct, $Bonds.$InfBonus]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = (player.money ge 5000000Cr), $echo = 5000000Cr, $text = table[$text = {998422, 1628}, $halign = 'center'], $onClick = OnBuyBond]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = (player.money ge 25000000Cr), $echo = 25000000Cr, $text = table[$text = {998422, 1629}, $halign = 'center'], $onClick = OnBuyBond]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = ($Bonds.$Principal gt 0Cr and global.$IG_CON.$GuaranteeFund ge $Bonds.$Principal), $text = table[$text = {998422, 1630}.[($Bonds.$Principal / 1Cr)i], $halign = 'center'], $onClick = OnRedeemBonds]"/>
+          </do_else>
+
+          <!-- Player stations for IPO / Auction -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1602}]"/>
+          <find_station name="$PlayerStations" space="player.galaxy" owner="faction.player" multiple="true"/>
+          <do_all exact="[$PlayerStations.count, 15].min" counter="$pi">
+            <set_value name="$pst" exact="$PlayerStations.{$pi}"/>
+            <set_value name="$ipoLbl" exact="'-'"/>
+            <set_value name="$ipoTip" exact="''"/>
+            <do_if value="global.$IG_CON.$Stations.{$pst}? and global.$IG_CON.$Stations.{$pst}.$IpoPct gt 0">
+              <set_value name="$pr" exact="global.$IG_CON.$Stations.{$pst}"/>
+              <set_value name="$ipoLbl" exact="'IPO ' + $pr.$IpoPct + '%'"/>
+              <do_if value="$pr.$NpcHolders? and $pr.$NpcHolders.keys.count gt 0">
+                <set_value name="$phKeys" exact="$pr.$NpcHolders.keys.list"/>
+                <do_all exact="$phKeys.count" counter="$phi">
+                  <set_value name="$phf" exact="$phKeys.{$phi}"/>
+                  <set_value name="$ipoTip" exact="$ipoTip + (if $phi gt 1 then ', ' else '') + $phf.knownname + ' ' + $pr.$NpcHolders.{$phf} + '%'"/>
+                </do_all>
+                <set_value name="$ipoTip" exact="{998422, 1438}.[$ipoTip]"/>
+              </do_if>
+            </do_if>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $pst.knownname]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = if $pst.sector != null then $pst.sector.knownname else '?']"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = $ipoLbl, $mouseOverText = $ipoTip]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $active = global.$IG_CON.$PlayerMember, $echo = table[$Station = $pst, $Pct = 20], $text = table[$text = {998422, 1603}, $halign = 'center'], $onClick = OnLaunchIPO]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $pst, $text = table[$text = {998422, 1311}, $halign = 'center'], $onClick = OnOpenStation]"/>
+          </do_all>
+        </do_elseif>
+
+        <!-- =================== TAB: SENATE (COUNCIL & MEMBERSHIP) =================== -->
+        <do_elseif value="$tab == 'council'">
+          <set_value name="$c" exact="global.$IG_CON.$Council"/>
+
+          <!-- Player Membership Action Row (honest Senate application + deposit) -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 4, $text = {998422, 1801}]"/>
+          <do_if value="global.$IG_CON.$PlayerMember">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $text = table[$text = {998422, 1847}, $halign = 'center'], $onClick = OnLeaveConsortium]"/>
+          </do_if>
+          <do_else>
+            <set_value name="$pFRec" exact="if global.$IG_CON.$Factions.{faction.player}? then global.$IG_CON.$Factions.{faction.player} else null"/>
+            <set_value name="$IsApp" exact="($pFRec != null and $pFRec.$MemberStatus == 'applicant')"/>
+            <set_value name="$AppBtnTxt" exact="if $IsApp then {998422, 1863} else {998422, 1846}.[(global.$IG_CON_Cfg.$EntryDeposit / 1Cr)i]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = not $IsApp, $text = table[$text = $AppBtnTxt, $halign = 'center'], $onClick = OnApplyMembership]"/>
+          </do_else>
+
+          <do_if value="not global.$IG_CON.$PlayerMember or global.$IG_CON.$PlayerInfluencePct lt 5">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $color = 'Color.text_negative', $text = {998422, 1890}.[5, global.$IG_CON.$PlayerInfluencePct]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1891}]"/>
+          </do_if>
+          <do_else>
+          <do_if value="$c.$Active">
+            <set_value name="$TotalW" exact="[$c.$ForWeight + $c.$AgainstWeight, 1].max"/>
+            <set_value name="$ForPct" exact="($c.$ForWeight * 100) / $TotalW"/>
+            <set_value name="$AgPct" exact="100 - $ForPct"/>
+            <set_value name="$MinsLeft" exact="[((($c.$EndTime - player.age) / 1min)i), 0].max"/>
+            <set_value name="$VetoCdLeft" exact="[global.$IG_CON_Cfg.$VetoCooldownCycles - (global.$IG_CON.$CycleCount - $c.$LastVetoCycle), 0].max"/>
+            <set_value name="$CanVeto" exact="(global.$IG_CON.$PlayerMember and global.$IG_CON.$PlayerTier ge 4 and $VetoCdLeft le 0)"/>
+            <set_value name="$VetoLabel" exact="if $VetoCdLeft gt 0 then {998422, 1835}.[$VetoCdLeft] else {998422, 1806}"/>
+            <set_value name="$PropTxt" exact="if $c.$Proposer != null then $c.$Proposer.knownname else {998422, 1103}"/>
+            <set_value name="$TgtTxt" exact="if $c.$TargetFaction != null and ($c.$Type == 'admission' or $c.$Type == 'sanctions' or $c.$Type == 'expulsion' or $c.$Type == 'tariff' or $c.$Type == 'defense') then $c.$TargetFaction.knownname else (if $c.$TargetSector != null then $c.$TargetSector.knownname else (if $c.$TargetFaction != null then $c.$TargetFaction.knownname else {998422, 1013}))"/>
+
+            <!-- Localized Resolution Title -->
+            <set_value name="$ResTitle" exact="{998422, 1833}.[$TgtTxt]"/>
+            <do_if value="$c.$Type == 'subsidy'"><set_value name="$ResTitle" exact="{998422, 1830}.[$TgtTxt]"/></do_if>
+            <do_elseif value="$c.$Type == 'tariff'"><set_value name="$ResTitle" exact="{998422, 1831}.[$TgtTxt]"/></do_elseif>
+            <do_elseif value="$c.$Type == 'auction'"><set_value name="$ResTitle" exact="{998422, 1832}.[$TgtTxt]"/></do_elseif>
+            <do_elseif value="$c.$Type == 'admission'"><set_value name="$ResTitle" exact="{998422, 1837}.[$TgtTxt]"/></do_elseif>
+            <do_elseif value="$c.$Type == 'sanctions'"><set_value name="$ResTitle" exact="{998422, 1838}.[$TgtTxt]"/></do_elseif>
+            <do_elseif value="$c.$Type == 'expulsion'"><set_value name="$ResTitle" exact="{998422, 1839}.[$TgtTxt]"/></do_elseif>
+
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = $ResTitle + ' (' + {998422, 1829}.[$PropTxt, $TgtTxt] + ') - ' + {998422, 1818}.[$ForPct, $AgPct, $MinsLeft]]"/>
+            <!-- Senate Vote Balance StatusBar (50% majority marker) -->
+            <set_value name="$VoteBarTxt" exact="{998422, 2142}.[$ForPct, $AgPct]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $VoteBarTxt]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar" param="table[
+              $col = 3,
+              $colSpan = 4,
+              $start = 50,
+              $current = $ForPct,
+              $max = 100,
+              $valueColor = 'Color.statusbar_value_default',
+              $posChangeColor = 'Color.statusbar_diff_pos_default',
+              $negChangeColor = 'Color.statusbar_diff_neg_default',
+              $markerColor = 'Color.statusbar_marker_default',
+              $mouseOverText = $VoteBarTxt
+            ]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = 1, $text = table[$text = {998422, 1803}, $halign = 'center'], $onClick = OnCastVote]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $active = global.$IG_CON.$PlayerMember, $echo = -1, $text = table[$text = {998422, 1804}, $halign = 'center'], $onClick = OnCastVote]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = $CanVeto, $text = table[$text = $VetoLabel, $halign = 'center'], $onClick = OnVeto]"/>
+          </do_if>
+          <do_else>
+            <!-- Ensure valid default targets for conscious Senate proposals -->
+            <do_if value="$ui.$ResTargetFaction == null or not global.$IG_CON.$Factions.{$ui.$ResTargetFaction}? or global.$IG_CON.$Factions.{$ui.$ResTargetFaction}.$MemberStatus != 'member' or $ui.$ResTargetFaction == faction.player">
+              <set_value name="$ui.$ResTargetFaction" exact="null"/>
+              <do_all exact="global.$IG_CON.$FactionList.count" counter="$tfi">
+                <set_value name="$tfc" exact="global.$IG_CON.$FactionList.{$tfi}"/>
+                <do_if value="$ui.$ResTargetFaction == null and $tfc != faction.player and global.$IG_CON.$Factions.{$tfc}.$MemberStatus == 'member'">
+                  <set_value name="$ui.$ResTargetFaction" exact="$tfc"/>
+                </do_if>
+              </do_all>
+            </do_if>
+            <do_if value="$ui.$ResTargetSector == null or not $ui.$ResTargetSector.exists">
+              <set_value name="$ui.$ResTargetSector" exact="null"/>
+              <do_all exact="global.$IG_CON.$StationList.count" counter="$tsi">
+                <set_value name="$tst" exact="global.$IG_CON.$StationList.{$tsi}"/>
+                <do_if value="$ui.$ResTargetSector == null and $tst.exists and $tst.owner != faction.player and $tst.sector != null">
+                  <set_value name="$ui.$ResTargetSector" exact="$tst.sector"/>
+                </do_if>
+              </do_all>
+            </do_if>
+
+            <set_value name="$SelFacLbl" exact="if $ui.$ResTargetFaction != null then $ui.$ResTargetFaction.knownname else {998422, 1013}"/>
+            <set_value name="$SelSecLbl" exact="if $ui.$ResTargetSector != null then $ui.$ResTargetSector.knownname else {998422, 1013}"/>
+            <set_value name="$MinsNext" exact="[((($c.$NextSessionTime - player.age) / 1min)i), 0].max"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1802}.[$MinsNext]]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 3, $text = table[$text = {998422, 1872}.[$SelFacLbl], $halign = 'center'], $onClick = OnCycleResFaction]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $text = table[$text = {998422, 1873}.[$SelSecLbl], $halign = 'center'], $onClick = OnCycleResSector]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $echo = 'subsidy', $text = table[$text = {998422, 1808}, $halign = 'center'], $onClick = OnProposeRes]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $echo = 'tariff', $text = table[$text = {998422, 1809}, $halign = 'center'], $onClick = OnProposeRes]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $echo = 'auction', $text = table[$text = {998422, 1810}, $halign = 'center'], $onClick = OnProposeRes]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 1, $colSpan = 2, $echo = 'defense', $text = table[$text = {998422, 1811}, $halign = 'center'], $onClick = OnProposeRes]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 3, $colSpan = 2, $echo = 'sanctions', $text = table[$text = {998422, 1840}, $halign = 'center'], $onClick = OnProposeRes]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $echo = 'expulsion', $text = table[$text = {998422, 1841}, $halign = 'center'], $onClick = OnProposeRes]"/>
+          </do_else>
+
+          <!-- Active Effects Summary -->
+          <do_if value="$c.$Effects.count gt 0">
+            <set_value name="$EffList" exact="''"/>
+            <do_all exact="$c.$Effects.count" counter="$ei">
+              <set_value name="$EffList" exact="$EffList + (if $ei gt 1 then ', ' else '') + $c.$Effects.{$ei}.$Label"/>
+            </do_all>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1819}.[$EffList]]"/>
+          </do_if>
+
+          <!-- Pending Membership Applications -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1842}]"/>
+          <do_if value="global.$IG_CON.$PendingApps.count == 0">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1843}]"/>
+          </do_if>
+          <do_else>
+            <do_all exact="global.$IG_CON.$PendingApps.count" counter="$api">
+              <set_value name="$af" exact="global.$IG_CON.$PendingApps.{$api}"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 4, $text = {998422, 1837}.[$af.knownname]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $colSpan = 2, $active = (not $c.$Active and global.$IG_CON.$PlayerMember), $echo = $af, $text = table[$text = {998422, 1844}, $halign = 'center'], $onClick = OnReviewApplication]"/>
+            </do_all>
+          </do_else>
+
+          <!-- Active Consortium Members Table -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1812}]"/>
+          <!-- Player Influence vs 35% Antitrust Cap StatusBar -->
+          <set_value name="$InfCapTxt" exact="{998422, 2143}.[global.$IG_CON.$PlayerInfluencePct]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $InfCapTxt]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar" param="table[
+            $col = 3,
+            $colSpan = 4,
+            $start = 35,
+            $current = [global.$IG_CON.$PlayerInfluencePct, 100].min,
+            $max = 100,
+            $valueColor = 'Color.statusbar_value_default',
+            $posChangeColor = 'Color.statusbar_value_orange',
+            $negChangeColor = 'Color.boxtext_box_hidden',
+            $markerColor = 'Color.statusbar_marker_default',
+            $mouseOverText = $InfCapTxt
+          ]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1813}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = {998422, 1816}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = {998422, 1814}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = {998422, 1815}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = {998422, 1817}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 6, $text = if $c.$Active then {998422, 1805} else {998422, 1888}]"/>
+
+          <set_value name="$SortedMembers" exact="[]"/>
+          <do_all exact="global.$IG_CON.$FactionList.count" counter="$sfi">
+            <set_value name="$sf" exact="global.$IG_CON.$FactionList.{$sfi}"/>
+            <set_value name="$sfr" exact="global.$IG_CON.$Factions.{$sf}"/>
+            <do_if value="$sfr.$MemberStatus == 'member' or $sf == faction.player">
+              <append_to_list name="$SortedMembers" exact="$sf"/>
+            </do_if>
+          </do_all>
+          <sort_list list="$SortedMembers" sortbyvalue="global.$IG_CON.$Factions.{loop.element}.$Rank" sortdescending="false"/>
+
+          <do_all exact="$SortedMembers.count" counter="$fi">
+            <set_value name="$f" exact="$SortedMembers.{$fi}"/>
+            <set_value name="$fr" exact="global.$IG_CON.$Factions.{$f}"/>
+            <do_if value="$fr.$MemberStatus == 'member' or $f == faction.player">
+              <set_value name="$vTxt" exact="'-'"/>
+              <do_if value="$c.$Active and $c.$Votes.{$f}?">
+                <set_value name="$vTxt" exact="if $c.$Votes.{$f} == 1 then {998422, 1014} else (if $c.$Votes.{$f} == -1 then {998422, 1015} else '-')"/>
+              </do_if>
+              <set_value name="$bTxt" exact="{998422, 2005}"/>
+              <do_if value="$fr.$Bloc == 'merchant'"><set_value name="$bTxt" exact="{998422, 2001}"/></do_if>
+              <do_elseif value="$fr.$Bloc == 'protectionist'"><set_value name="$bTxt" exact="{998422, 2002}"/></do_elseif>
+              <do_elseif value="$fr.$Bloc == 'federation'"><set_value name="$bTxt" exact="{998422, 2003}"/></do_elseif>
+              <do_elseif value="$fr.$Bloc == 'warrior'"><set_value name="$bTxt" exact="{998422, 2004}"/></do_elseif>
+              <do_elseif value="$fr.$Bloc == 'player'"><set_value name="$bTxt" exact="{998422, 2006}"/></do_elseif>
+
+              <set_value name="$sTxt" exact="if $fr.$MemberStatus == 'member' then {998422, 1851} else (if $fr.$MemberStatus == 'applicant' then {998422, 1853} else {998422, 1201})"/>
+              <do_if value="$fr.$WarWithPlayer or $fr.$WarMemberCount gt 0">
+                <set_value name="$sTxt" exact="{998422, 1855}"/>
+              </do_if>
+              <do_if value="$fr.$SanctionedCycles gt 0">
+                <set_value name="$sTxt" exact="{998422, 1854}.[$fr.$SanctionedCycles]"/>
+              </do_if>
+
+              <set_value name="$fRating" exact="if $fr.$CreditRating? then $fr.$CreditRating else 'A'"/>
+              <set_value name="$fScore" exact="if $fr.$CreditScore? then $fr.$CreditScore else 70"/>
+              <set_value name="$fTreas" exact="if $fr.$Treasury? then $fr.$Treasury else 0Cr"/>
+              <set_value name="$fDebt" exact="if $fr.$Debt? then $fr.$Debt else 0Cr"/>
+              <set_value name="$fNet" exact="if $fr.$LastCycleNet? then $fr.$LastCycleNet else 0Cr"/>
+              <set_value name="$fTrM" exact="(($fTreas / 1Cr) / 1000000)i"/>
+              <set_value name="$fNetM" exact="(($fNet / 1Cr) / 1000000)i"/>
+              <set_value name="$fDebtM" exact="(($fDebt / 1Cr) / 1000000)i"/>
+              <set_value name="$fFinTxt" exact="if $fDebt gt 0Cr then $fTrM + 'M / D:' + $fDebtM + 'M' else ($fTrM + 'M (' + (if $fNetM ge 0 then '+' else '') + $fNetM + 'M)')"/>
+              <set_value name="$fFinTip" exact="{998422, 1889}.[($fTreas / 1Cr)i, ($fDebt / 1Cr)i, ($fNet / 1Cr)i, $fRating, $fScore]"/>
+
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = '#' + $fr.$Rank + ' ' + $f.knownname + ' [' + $fRating + ']']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = $fFinTxt, $mouseOverText = $fFinTip]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = $fr.$InfluencePct + '% (' + $fr.$Influence + ')']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = $sTxt, $mouseOverText = $bTxt]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = $vTxt + (if $c.$Lobbied.{$f}? then ' [' + {998422, 1828} + ']' else '')]"/>
+              <do_if value="$c.$Active and $f != faction.player and not $c.$Lobbied.{$f}? and not $fr.$WarWithPlayer and $fr.$SanctionedCycles le 0">
+                <set_value name="$LobbyCost" exact="[($fr.$Influence * 15000Cr), 250000Cr].max"/>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $f, $text = table[$text = {998422, 1834}.[($LobbyCost / 1Cr)i], $halign = 'center'], $onClick = OnLobbyFaction]"/>
+              </do_if>
+              <do_elseif value="not $c.$Active and $f != faction.player and $fr.$MemberStatus == 'member'">
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $echo = $f, $text = table[$text = {998422, 1874}, $halign = 'center'], $onClick = OnSelectResTarget]"/>
+              </do_elseif>
+              <do_else>
+                <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 6, $text = '-']"/>
+              </do_else>
+            </do_if>
+          </do_all>
+
+          <!-- External Factions (Outside Consortium) -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1845}]"/>
+          <do_all exact="global.$IG_CON.$FactionList.count" counter="$fi">
+            <set_value name="$f" exact="global.$IG_CON.$FactionList.{$fi}"/>
+            <set_value name="$fr" exact="global.$IG_CON.$Factions.{$f}"/>
+            <do_if value="$f != faction.player and $fr.$MemberStatus != 'member'">
+              <set_value name="$bTxt" exact="{998422, 2005}"/>
+              <do_if value="$fr.$Bloc == 'merchant'"><set_value name="$bTxt" exact="{998422, 2001}"/></do_if>
+              <do_elseif value="$fr.$Bloc == 'protectionist'"><set_value name="$bTxt" exact="{998422, 2002}"/></do_elseif>
+              <do_elseif value="$fr.$Bloc == 'federation'"><set_value name="$bTxt" exact="{998422, 2003}"/></do_elseif>
+              <do_elseif value="$fr.$Bloc == 'warrior'"><set_value name="$bTxt" exact="{998422, 2004}"/></do_elseif>
+
+              <set_value name="$extStat" exact="{998422, 1852}"/>
+              <do_if value="$fr.$MemberStatus == 'applicant'">
+                <set_value name="$extStat" exact="{998422, 1853}"/>
+              </do_if>
+              <do_elseif value="$fr.$AppCooldownUntil gt global.$IG_CON.$CycleCount">
+                <set_value name="$extStat" exact="{998422, 1858}.[$fr.$AppCooldownUntil - global.$IG_CON.$CycleCount]"/>
+              </do_elseif>
+
+              <set_value name="$extRating" exact="if $fr.$CreditRating? then $fr.$CreditRating else 'A'"/>
+              <set_value name="$extTrM" exact="if $fr.$Treasury? then (($fr.$Treasury / 1Cr) / 1000000)i else 0"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $f.knownname + ' [' + $extRating + ']']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = $extTrM + 'M Cr']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $colSpan = 3, $text = $extStat + ' (' + $bTxt + ')']"/>
+            </do_if>
+          </do_all>
+
+          <!-- Consortium Event Log -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 4, $text = {998422, 1883}.[global.$IG_CON.$EventLog.count]]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 5, $text = table[$text = {998422, 1009}, $halign = 'center'], $onClick = OnRefreshTerminal]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $active = (global.$IG_CON.$EventLog.count gt 0), $text = table[$text = {998422, 1884}, $halign = 'center'], $onClick = OnClearEventLog]"/>
+          <do_if value="global.$IG_CON.$EventLog.count == 0">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1885}]"/>
+          </do_if>
+          <do_else>
+            <do_all exact="global.$IG_CON.$EventLog.count" counter="$eli" reverse="true">
+              <set_value name="$ev" exact="global.$IG_CON.$EventLog.{$eli}"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1886}.[$ev.$Cycle, $ev.$Text]]"/>
+            </do_all>
+          </do_else>
+          </do_else>
+        </do_elseif>
+
+        <!-- =================== TAB: AUCTIONS =================== -->
+        <do_elseif value="$tab == 'auctions'">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1701}]"/>
+
+          <do_if value="global.$IG_CON.$Auctions.count == 0">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1707}]"/>
+          </do_if>
+          <do_else>
+            <do_all exact="global.$IG_CON.$Auctions.count" counter="$ai">
+              <set_value name="$lot" exact="global.$IG_CON.$Auctions.{$ai}"/>
+              <set_value name="$sName" exact="if global.$IG_CON.$Stations.{$lot.$Station}? then global.$IG_CON.$Stations.{$lot.$Station}.$Name else '?'"/>
+              <set_value name="$ldrName" exact="if $lot.$Leader != null then $lot.$Leader.knownname else {998422, 1013}"/>
+              <set_value name="$minsLeft" exact="[((($lot.$EndTime - player.age) / 1min)i), 0].max"/>
+              <set_value name="$canBid" exact="(global.$IG_CON.$PlayerMember and ($lot.$Seller != faction.player or ($lot.$IsCollateral? and $lot.$IsCollateral)))"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $sName + ' (' + {998422, 1708}.[$ldrName] + ')']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = $lot.$Pct + '% (-' + $lot.$DiscountPct + '%)']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = ($lot.$CurrentBid / 1Cr)i + {998422, 1012}]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = $minsLeft + {998422, 1010}]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $active = $canBid, $echo = $lot.$Id, $text = table[$text = {998422, 1706}.[($lot.$MinStep / 1Cr)i], $halign = 'center'], $onClick = OnBidAuction]"/>
+            </do_all>
+          </do_else>
+
+          <!-- Open Consortium Supply Contracts (Tenders) -->
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1720}]"/>
+          <do_if value="global.$IG_CON.$Contracts.count == 0">
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1725}]"/>
+          </do_if>
+          <do_else>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = {998422, 1721}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = {998422, 1722}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = {998422, 1723}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = {998422, 1724}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = {998422, 1705}]"/>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 6, $text = {998422, 1310}]"/>
+            <do_all exact="global.$IG_CON.$Contracts.count" counter="$ci">
+              <set_value name="$con" exact="global.$IG_CON.$Contracts.{$ci}"/>
+              <set_value name="$csName" exact="if $con.$Station.exists then $con.$Station.knownname else '?'"/>
+              <set_value name="$cSecName" exact="if $con.$Sector != null then $con.$Sector.knownname else '?'"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $text = $csName + ' (' + $cSecName + ')']"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 2, $text = $con.$Ware.name]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 3, $text = $con.$Delivered + ' / ' + $con.$TargetAmt]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 4, $text = {998422, 1726}.[($con.$BonusPerUnit / 1Cr)i, $con.$InfBonus]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 5, $text = {998422, 1727}.[$con.$CyclesLeft]]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 6, $active = $con.$Station.exists, $echo = $con.$Station, $text = table[$text = {998422, 1311}, $halign = 'center'], $onClick = OnOpenStation]"/>
+              <!-- Tender Progress StatusBar -->
+              <set_value name="$cPct" exact="if $con.$TargetAmt gt 0 then [($con.$Delivered * 100) / $con.$TargetAmt, 100].min else 0"/>
+              <set_value name="$cBarTxt" exact="{998422, 2144}.[$cPct, $con.$Delivered, $con.$TargetAmt]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 2, $text = $cBarTxt]"/>
+              <signal_cue_instantly cue="md.Simple_Menu_API.Make_StatusBar" param="table[
+                $col = 3,
+                $colSpan = 4,
+                $start = 0,
+                $current = $con.$Delivered,
+                $max = [$con.$TargetAmt, 1].max,
+                $valueColor = 'Color.statusbar_value_default',
+                $posChangeColor = 'Color.statusbar_diff_pos_default',
+                $negChangeColor = 'Color.statusbar_diff_neg_default',
+                $markerColor = 'Color.statusbar_marker_hidden',
+                $mouseOverText = $cBarTxt
+              ]"/>
+            </do_all>
+          </do_else>
+        </do_elseif>
+
+        <!-- =================== TAB: SETTINGS =================== -->
+        <do_elseif value="$tab == 'settings'">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1903}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $text = table[$text = {998422, 1922}.[global.$IG_CON_Cfg.$ShareStep], $halign = 'center'], $onClick = OnTermStep]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1923}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $text = table[$text = {998422, 1925}.[global.$IG_CON_Cfg.$ClearingFeePct], $halign = 'center'], $onClick = OnTermClearing]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1907}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $echo = '$WarShockEnabled', $text = table[$text = if global.$IG_CON_Cfg.$WarShockEnabled then {998422, 1005} else {998422, 1006}, $halign = 'center'], $onClick = OnTermToggle]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1909}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $echo = '$AntitrustEnabled', $text = table[$text = if global.$IG_CON_Cfg.$AntitrustEnabled then {998422, 1005} else {998422, 1006}, $halign = 'center'], $onClick = OnTermToggle]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1915}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $text = table[$text = {998422, 1915}, $halign = 'center'], $onClick = OnForceScan]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 3, $text = {998422, 1917}]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Button" param="table[$col = 4, $colSpan = 3, $text = table[$text = {998422, 1917}, $halign = 'center'], $onClick = OnForceCycle]"/>
+
+          <signal_cue_instantly cue="md.Simple_Menu_API.Add_Row" param="table[$selectable = false]"/>
+          <signal_cue_instantly cue="md.Simple_Menu_API.Make_Text" param="table[$col = 1, $colSpan = 6, $text = {998422, 1211}.[global.$IG_CON.$StationList.count, global.$IG_CON.$OwnedStakesCount, global.$IG_CON.$Auctions.count, global.$IG_CON.$CycleCount]]"/>
+        </do_elseif>
+        </do_else>
+      </actions>
+    </cue>
+
+    <!-- Terminal Callback Handlers -->
+    <cue name="OnSwitchTab" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON.$UIState.$Tab" exact="event.param.$echo"/>
+        <set_value name="global.$IG_CON.$UIState.$Page" exact="1"/>
+        <set_value name="global.$IG_CON.$UIState.$StatusMsg" exact="''"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnRefreshTerminal" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnSetFilter" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON.$UIState.$Filter" exact="event.param.$echo"/>
+        <set_value name="global.$IG_CON.$UIState.$Page" exact="1"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnPageDelta" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON.$UIState.$Page" operation="add" exact="(event.param.$echo)i"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOpenStation" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON.$UIState.$SelectedStation" exact="event.param.$echo"/>
+        <set_value name="global.$IG_CON.$UIState.$Tab" exact="'station'"/>
+        <set_value name="global.$IG_CON.$UIState.$StatusMsg" exact="''"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnApplyMembership" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Apply_Membership"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnLeaveConsortium" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Leave_Consortium"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnReviewApplication" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$cand" exact="event.param.$echo"/>
+        <signal_cue_instantly cue="md.IG_Consortium.Propose_Resolution" param="table[
+          $Type = 'admission',
+          $Proposer = faction.player,
+          $TargetFaction = $cand,
+          $TargetSector = null,
+          $TargetStation = null
+        ]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnBuyShares" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Buy_Shares" param="event.param.$echo"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnSellShares" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Sell_Shares" param="event.param.$echo"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnSetMode" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Set_Control_Mode" param="event.param.$echo"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnAcquireStation" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Acquire_Station" param="table[$Station = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnLaunchIPO" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Launch_IPO" param="event.param.$echo"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnBuybackIPO" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Buyback_IPO" param="event.param.$echo"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnListAuction" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.List_Player_Auction" param="table[$Station = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnBidAuction" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Bid_Auction" param="table[$LotId = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnCastVote" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Cast_Vote" param="table[$Vote = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnProposeRes" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$resT" exact="event.param.$echo"/>
+        <set_value name="$tgtF" exact="$ui.$ResTargetFaction"/>
+        <set_value name="$tgtS" exact="$ui.$ResTargetSector"/>
+        <set_value name="$tgtSt" exact="null"/>
+
+        <do_if value="$resT == 'subsidy'">
+          <set_value name="$tgtF" exact="if $tgtS != null then $tgtS.owner else $tgtF"/>
+          <signal_cue_instantly cue="md.IG_Consortium.Propose_Resolution" param="table[
+            $Type = 'subsidy',
+            $Proposer = faction.player,
+            $TargetFaction = $tgtF,
+            $TargetSector = $tgtS,
+            $TargetStation = null
+          ]"/>
+        </do_if>
+        <do_elseif value="$resT == 'auction'">
+          <!-- Deterministically select lowest-profit eligible station of target faction (prefer target sector) -->
+          <set_value name="$BestSt" exact="null"/>
+          <set_value name="$BestProfit" exact="999999999999Cr"/>
+          <set_value name="$BestInSec" exact="false"/>
+          <do_all exact="global.$IG_CON.$StationList.count" counter="$si">
+            <set_value name="$st" exact="global.$IG_CON.$StationList.{$si}"/>
+            <do_if value="$st.exists and global.$IG_CON.$Stations.{$st}?">
+              <set_value name="$sr" exact="global.$IG_CON.$Stations.{$st}"/>
+              <do_if value="$sr.$Owner == $tgtF and not $sr.$OnAuction and not $sr.$IsStrategic and $sr.$OwnerPct ge 20">
+                <set_value name="$inSec" exact="($tgtS != null and $sr.$Sector == $tgtS)"/>
+                <do_if value="$BestSt == null or ($inSec and not $BestInSec) or ($inSec == $BestInSec and $sr.$AvgProfit lt $BestProfit)">
+                  <set_value name="$BestSt" exact="$st"/>
+                  <set_value name="$BestProfit" exact="$sr.$AvgProfit"/>
+                  <set_value name="$BestInSec" exact="$inSec"/>
+                </do_if>
+              </do_if>
+            </do_if>
+          </do_all>
+          <do_if value="$BestSt == null">
+            <set_value name="global.$IG_CON.$UIState.$StatusMsg" exact="{998422, 1878}"/>
+          </do_if>
+          <do_else>
+            <signal_cue_instantly cue="md.IG_Consortium.Propose_Resolution" param="table[
+              $Type = 'auction',
+              $Proposer = faction.player,
+              $TargetFaction = $tgtF,
+              $TargetSector = $BestSt.sector,
+              $TargetStation = $BestSt
+            ]"/>
+          </do_else>
+        </do_elseif>
+        <do_else>
+          <!-- tariff, defense, sanctions, expulsion -->
+          <signal_cue_instantly cue="md.IG_Consortium.Propose_Resolution" param="table[
+            $Type = $resT,
+            $Proposer = faction.player,
+            $TargetFaction = $tgtF,
+            $TargetSector = null,
+            $TargetStation = null
+          ]"/>
+        </do_else>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnCycleFactionFilter" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$Opts" exact="[null]"/>
+        <do_all exact="global.$IG_CON.$FactionList.count" counter="$fi">
+          <set_value name="$f" exact="global.$IG_CON.$FactionList.{$fi}"/>
+          <do_if value="$f != faction.player and global.$IG_CON.$Factions.{$f}.$MemberStatus == 'member'">
+            <append_to_list name="$Opts" exact="$f"/>
+          </do_if>
+        </do_all>
+        <set_value name="$curIdx" exact="$Opts.indexof.{$ui.$FactionFilter}"/>
+        <set_value name="$nextIdx" exact="if $curIdx ge $Opts.count or $curIdx lt 1 then 1 else $curIdx + 1"/>
+        <set_value name="$ui.$FactionFilter" exact="$Opts.{$nextIdx}"/>
+        <set_value name="$ui.$Page" exact="1"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnCycleSortMode" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$Modes" exact="['cap', 'roi', 'mine', 'discount', 'float', 'pe']"/>
+        <set_value name="$idx" exact="$Modes.indexof.{$ui.$SortMode}"/>
+        <set_value name="$nextIdx" exact="if $idx ge $Modes.count or $idx lt 1 then 1 else $idx + 1"/>
+        <set_value name="$ui.$SortMode" exact="$Modes.{$nextIdx}"/>
+        <set_value name="$ui.$Page" exact="1"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnCycleResFaction" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$Opts" exact="[]"/>
+        <do_all exact="global.$IG_CON.$FactionList.count" counter="$fi">
+          <set_value name="$f" exact="global.$IG_CON.$FactionList.{$fi}"/>
+          <do_if value="$f != faction.player and global.$IG_CON.$Factions.{$f}.$MemberStatus == 'member'">
+            <append_to_list name="$Opts" exact="$f"/>
+          </do_if>
+        </do_all>
+        <do_if value="$Opts.count gt 0">
+          <set_value name="$idx" exact="$Opts.indexof.{$ui.$ResTargetFaction}"/>
+          <set_value name="$nextIdx" exact="if $idx ge $Opts.count or $idx lt 1 then 1 else $idx + 1"/>
+          <set_value name="$ui.$ResTargetFaction" exact="$Opts.{$nextIdx}"/>
+        </do_if>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnCycleResSector" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$Secs" exact="[]"/>
+        <do_all exact="global.$IG_CON.$StationList.count" counter="$si">
+          <set_value name="$st" exact="global.$IG_CON.$StationList.{$si}"/>
+          <do_if value="$st.exists and $st.owner != faction.player and $st.sector != null">
+            <do_if value="not $Secs.indexof.{$st.sector}">
+              <append_to_list name="$Secs" exact="$st.sector"/>
+            </do_if>
+          </do_if>
+        </do_all>
+        <do_if value="$Secs.count gt 0">
+          <set_value name="$idx" exact="$Secs.indexof.{$ui.$ResTargetSector}"/>
+          <set_value name="$nextIdx" exact="if $idx ge $Secs.count or $idx lt 1 then 1 else $idx + 1"/>
+          <set_value name="$ui.$ResTargetSector" exact="$Secs.{$nextIdx}"/>
+        </do_if>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnSelectResTarget" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$ui" exact="global.$IG_CON.$UIState"/>
+        <set_value name="$f" exact="event.param.$echo"/>
+        <set_value name="$ui.$ResTargetFaction" exact="$f"/>
+        <do_all exact="global.$IG_CON.$StationList.count" counter="$si">
+          <set_value name="$st" exact="global.$IG_CON.$StationList.{$si}"/>
+          <do_if value="$st.exists and $st.owner == $f and $st.sector != null">
+            <set_value name="$ui.$ResTargetSector" exact="$st.sector"/>
+            <break/>
+          </do_if>
+        </do_all>
+        <set_value name="$ui.$StatusMsg" exact="{998422, 1880}.[$f.knownname]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnProposeStationRes" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$pType" exact="event.param.$echo.$Type"/>
+        <set_value name="$pSt" exact="event.param.$echo.$Station"/>
+        <do_if value="$pSt != null and $pSt.exists">
+          <signal_cue_instantly cue="md.IG_Consortium.Propose_Resolution" param="table[
+            $Type = $pType,
+            $Proposer = faction.player,
+            $TargetFaction = $pSt.owner,
+            $TargetSector = $pSt.sector,
+            $TargetStation = $pSt
+          ]"/>
+        </do_if>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnRequestTradeLog" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$st" exact="event.param.$echo"/>
+        <do_if value="$st != null and $st.exists">
+          <set_value name="global.$IG_CON.$TradeLogCache.$Station" exact="$st"/>
+          <set_value name="global.$IG_CON.$TradeLogCache.$Text" exact="'loading'"/>
+          <raise_lua_event name="'IG_Consortium.RequestStationTrades'" param="$st"/>
+        </do_if>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnClearEventLog" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Clear_Event_Log"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnTakeLoan" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Take_Loan" param="table[$Pct = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnRepayLoan" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Repay_Loan" param="table[$Mode = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnBuyBond" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Buy_Bond" param="table[$Amount = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnRedeemBonds" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Redeem_Bonds"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnTermStep" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON_Cfg.$ShareStep" exact="if global.$IG_CON_Cfg.$ShareStep == 10 then 5 else 10"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnTermClearing" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="global.$IG_CON_Cfg.$ClearingFeePct" exact="if global.$IG_CON_Cfg.$ClearingFeePct == 2 then 1 else 2"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnTermToggle" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <do_if value="event.param.$echo?">
+          <set_value name="$k" exact="event.param.$echo"/>
+          <set_value name="global.$IG_CON_Cfg.{$k}" exact="not global.$IG_CON_Cfg.{$k}"/>
+        </do_if>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnLobbyFaction" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Lobby_Faction" param="table[$Faction = event.param.$echo]"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnVeto" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Exercise_Veto"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnForceScan" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Scan_Stations"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnForceCycle" instantiate="true">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <signal_cue_instantly cue="md.IG_Consortium.Run_Cycle"/>
+        <signal_cue_instantly cue="OpenMainTerminal"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOpenAnalytics" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$tab" exact="if event.param.$echo? then event.param.$echo else 'macro'"/>
+        <do_if value="global.$IG_CON_Cfg.$UseSimpleMenuFallback">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Close_Menu"/>
+        </do_if>
+        <signal_cue_instantly cue="md.IG_Consortium.Build_UI_Snapshot" param="table[
+          $StartTab = 'analytics',
+          $AnalyticsSubTab = $tab,
+          $Station = global.$IG_CON.$UIState.$SelectedStation,
+          $OpenMenu = true
+        ]"/>
+      </actions>
+    </cue>
+
+    <cue name="OnOpenStationAnalytics" instantiate="true" namespace="this">
+      <conditions><event_cue_signalled/></conditions>
+      <actions>
+        <set_value name="$st" exact="if event.param.$echo? then event.param.$echo else global.$IG_CON.$UIState.$SelectedStation"/>
+        <do_if value="global.$IG_CON_Cfg.$UseSimpleMenuFallback">
+          <signal_cue_instantly cue="md.Simple_Menu_API.Close_Menu"/>
+        </do_if>
+        <signal_cue_instantly cue="md.IG_Consortium.Build_UI_Snapshot" param="table[
+          $StartTab = 'analytics',
+          $AnalyticsSubTab = 'station',
+          $Station = $st,
+          $OpenMenu = true
+        ]"/>
+      </actions>
+    </cue>
+  </cues>
+</mdscript>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<addon name="ig_consortium" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../ui/core/addon.xsd">
+  <environment type="menus">
+    <dependency name="ego_detailmonitor" />
+    <dependency name="sn_mod_support_apis" />
+    <file name="ui/ig_consortium.lua" />
+    <file name="ui/ig_consortium_analytics.lua" />
+  </environment>
+</addon>
