@@ -13,7 +13,7 @@
             $ShareStep = 10,
             $CycleMinutes = 15,
             $NotifyPlayer = true,
-            $DebugLog = true,
+            $DebugLog = false,
             $BatchSize = 40,
             $ControlPremium50 = 10,
             $ControlPremium90 = 20,
@@ -87,6 +87,7 @@
             $MacroHist = [],
             $HasExtraUI = false,
             $TradeLogCache = table[$Station = null, $Text = '', $Time = 0s],
+            $ActiveBuildCosts = [],
             $LastFleetNotify = 0s,
             $Loan = table[$Principal = 0Cr, $RatePct = 2.0, $RateBps = 200, $CyclesLeft = 0, $Original = 0Cr],
             $Bonds = table[$Principal = 0Cr, $CouponPct = 0.4, $CouponBps = 40, $InfBonus = 0],
@@ -120,6 +121,11 @@
             $LastDivIncome = 0Cr,
             $LastDivPaid = 0Cr,
             $LastClearingPaid = 0Cr,
+            $LastPlayerDivGross = 0Cr,
+            $LastPlayerClearing = 0Cr,
+            $LastPlayerDuesPaid = 0Cr,
+            $LastPlayerDuesDue = 0Cr,
+            $LastPlayerDivItems = [],
             $TotalPortfolioVal = 0Cr,
             $TakeoverCount = 0,
             $AntitrustActive = false,
@@ -174,6 +180,21 @@
         <do_if value="not global.$IG_CON.$LastClearingPaid?">
           <set_value name="global.$IG_CON.$LastClearingPaid" exact="0Cr"/>
         </do_if>
+        <do_if value="not global.$IG_CON.$LastPlayerDivGross?">
+          <set_value name="global.$IG_CON.$LastPlayerDivGross" exact="global.$IG_CON.$LastDivIncome"/>
+        </do_if>
+        <do_if value="not global.$IG_CON.$LastPlayerClearing?">
+          <set_value name="global.$IG_CON.$LastPlayerClearing" exact="0Cr"/>
+        </do_if>
+        <do_if value="not global.$IG_CON.$LastPlayerDuesPaid?">
+          <set_value name="global.$IG_CON.$LastPlayerDuesPaid" exact="0Cr"/>
+        </do_if>
+        <do_if value="not global.$IG_CON.$LastPlayerDuesDue?">
+          <set_value name="global.$IG_CON.$LastPlayerDuesDue" exact="0Cr"/>
+        </do_if>
+        <do_if value="not global.$IG_CON.$LastPlayerDivItems?">
+          <set_value name="global.$IG_CON.$LastPlayerDivItems" exact="[]"/>
+        </do_if>
         <do_if value="not global.$IG_CON.$PlayerCombatPts?">
           <set_value name="global.$IG_CON.$PlayerCombatPts" exact="0"/>
         </do_if>
@@ -197,6 +218,9 @@
         </do_if>
         <do_if value="not global.$IG_CON.$TradeLogCache?">
           <set_value name="global.$IG_CON.$TradeLogCache" exact="table[$Station = null, $Text = '', $Time = 0s]"/>
+        </do_if>
+        <do_if value="not global.$IG_CON.$ActiveBuildCosts?">
+          <set_value name="global.$IG_CON.$ActiveBuildCosts" exact="[]"/>
         </do_if>
         <do_if value="not global.$IG_CON.$LastFleetNotify?">
           <set_value name="global.$IG_CON.$LastFleetNotify" exact="0s"/>
@@ -961,7 +985,8 @@
         <set_value name="$OpenedContractBudget" exact="0Cr"/>
         <set_value name="$RetToOwner" exact="($ConReturnToOwner? and $ConReturnToOwner)"/>
         <set_value name="$ConReturnToOwner" exact="false"/>
-        <do_if value="global.$IG_CON.$Contracts.count lt 4 and $ConStation? and $ConStation.exists and $ConTarget? and $ConTarget.exists and $ConBudget ge 100000Cr and $ConWares? and $ConWares.count gt 0">
+        <set_value name="$MaxConCap" exact="if ($ConSponsor? and $ConSponsor == 'fund') then 6 else 4"/>
+        <do_if value="global.$IG_CON.$Contracts.count lt $MaxConCap and $ConStation? and $ConStation.exists and $ConTarget? and $ConTarget.exists and $ConBudget ge 100000Cr and $ConWares? and $ConWares.count gt 0">
           <set_value name="$BestWare" exact="null"/>
           <set_value name="$BestDeficit" exact="0"/>
           <set_value name="$BestRatio" exact="101"/>
@@ -1185,32 +1210,28 @@
           <set_value name="$TotalDef" exact="[$FreeFund / 4, 2500000Cr].min"/>
           <set_value name="$TenderBudget" exact="$TotalDef"/>
           <set_value name="$ShipWares" exact="[ware.hullparts, ware.weaponcomponents, ware.turretcomponents, ware.shieldcomponents, ware.engineparts, ware.advancedelectronics]"/>
-          <set_value name="$TenderYard" exact="null"/>
 
-          <do_all exact="global.$IG_CON.$StationList.count" counter="$si">
-            <do_if value="$TenderYard == null">
+          <!-- Open public Defense Supply Tender on first eligible shipyard/wharf/equipment dock with a real deficit -->
+          <do_if value="$TenderBudget ge 100000Cr">
+            <do_all exact="global.$IG_CON.$StationList.count" counter="$si">
               <set_value name="$yst" exact="global.$IG_CON.$StationList.{$si}"/>
-              <do_if value="$yst.exists and $yst.isoperational and $yst.owner == $DefFac and ($yst.isshipyard or $yst.iswharf)">
-                <set_value name="$TenderYard" exact="$yst"/>
+              <do_if value="$yst.exists and $yst.isoperational and $yst.owner == $DefFac and ($yst.isshipyard or $yst.iswharf or $yst.isequipmentdock)">
+                <set_value name="$BeforeConCnt" exact="global.$IG_CON.$Contracts.count"/>
+                <set_value name="$ConKind" exact="'defense'"/>
+                <set_value name="$ConStation" exact="$yst"/>
+                <set_value name="$ConTarget" exact="$yst"/>
+                <set_value name="$ConWares" exact="$ShipWares"/>
+                <set_value name="$ConBudget" exact="$TenderBudget"/>
+                <set_value name="$ConBonusPct" exact="28"/>
+                <set_value name="$ConInfBonus" exact="25"/>
+                <set_value name="$ConSponsor" exact="'fund'"/>
+                <include_actions ref="Lib_Open_Supply_Contract"/>
+                <do_if value="global.$IG_CON.$Contracts.count gt $BeforeConCnt">
+                  <set_value name="$DefSpent" exact="$OpenedContractBudget"/>
+                  <break/>
+                </do_if>
               </do_if>
-            </do_if>
-          </do_all>
-
-          <!-- Open public Defense Supply Tender for shipyard/wharf (debited from GuaranteeFund only on real deliveries) -->
-          <do_if value="$TenderYard != null and $TenderYard.exists and $TenderBudget ge 100000Cr">
-            <set_value name="$BeforeConCnt" exact="global.$IG_CON.$Contracts.count"/>
-            <set_value name="$ConKind" exact="'defense'"/>
-            <set_value name="$ConStation" exact="$TenderYard"/>
-            <set_value name="$ConTarget" exact="$TenderYard"/>
-            <set_value name="$ConWares" exact="$ShipWares"/>
-            <set_value name="$ConBudget" exact="$TenderBudget"/>
-            <set_value name="$ConBonusPct" exact="28"/>
-            <set_value name="$ConInfBonus" exact="25"/>
-            <set_value name="$ConSponsor" exact="'fund'"/>
-            <include_actions ref="Lib_Open_Supply_Contract"/>
-            <do_if value="global.$IG_CON.$Contracts.count gt $BeforeConCnt">
-              <set_value name="$DefSpent" exact="$OpenedContractBudget"/>
-            </do_if>
+            </do_all>
           </do_if>
         </do_if>
       </actions>
@@ -1409,9 +1430,19 @@
                         <set_value name="$DelistRec.$CycleMarketNet" operation="add" exact="$FundAdv"/>
                       </do_if>
                       <do_if value="global.$IG_CON.$Loan.$Principal le 0Cr">
+                        <set_value name="$LoanFac" exact="faction.player"/>
+                        <include_actions ref="Lib_Calc_Loan_Terms"/>
+                        <set_value name="$AdvRateBps" exact="if $LoanAllowed then $TermRateBps else 520"/>
+                        <set_value name="global.$IG_CON.$Loan.$RateBps" exact="$AdvRateBps"/>
+                        <set_value name="global.$IG_CON.$Loan.$RatePct" exact="($AdvRateBps)f / 100.0"/>
                         <set_value name="global.$IG_CON.$Loan.$CyclesLeft" exact="4"/>
                       </do_if>
                       <set_value name="global.$IG_CON.$Loan.$Principal" operation="add" exact="$FundAdv"/>
+                      <set_value name="$advBps" exact="if global.$IG_CON.$Loan.$RateBps? then global.$IG_CON.$Loan.$RateBps else 200"/>
+                      <set_value name="$advRInt" exact="($advBps / 100)i"/>
+                      <set_value name="$advRStr" exact="$advRInt + '.' + (($advBps - ($advRInt * 100)) / 10)i"/>
+                      <set_value name="$NotifyText" exact="{998422, 9068}.[($FundAdv / 1Cr)L, $DelistFac.knownname, $advRStr]"/>
+                      <include_actions ref="Lib_Notify"/>
                     </do_if>
                   </do_if>
                 </do_if>
@@ -3663,7 +3694,57 @@
 
     <!-- Top-level v0.5 listeners (siblings of Init so they activate on existing v0.4 saves) -->
 
-    <!-- Real shipyard/wharf revenue tracking from completed ship builds (replaces synthetic +12% margin) -->
+    <!-- Snapshot ware cost of unpaid NPC ship upgrades/restocks at start (zero fake numbers on completion) -->
+    <cue name="OnShipBuildStarted" instantiate="true" namespace="this">
+      <conditions>
+        <event_build_started group="Init.$TrackedStations"/>
+        <check_value value="global.$IG_CON_Cfg? and global.$IG_CON_Cfg.$Enabled and event.object? and event.param3?"/>
+      </conditions>
+      <actions>
+        <set_value name="$bt" exact="event.param3"/>
+        <set_value name="$bSt" exact="event.object"/>
+        <do_if value="not global.$IG_CON.$Stations.{$bSt}? and $bt.object? and global.$IG_CON.$Stations.{$bt.object}?">
+          <set_value name="$bSt" exact="$bt.object"/>
+        </do_if>
+        <do_if value="global.$IG_CON.$Stations.{$bSt}? and $bt.exists and $bt.isshipmodification and not $bt.isshipbuild and not $bt.issoftwareonlyupgrade and not $bt.isexpansion and not $bt.isrecycleshipbuild and (not $bt.price? or $bt.price le 0Cr)">
+          <do_if value="not global.$IG_CON.$ActiveBuildCosts?">
+            <set_value name="global.$IG_CON.$ActiveBuildCosts" exact="[]"/>
+          </do_if>
+          <set_value name="$DupBuild" exact="false"/>
+          <do_all exact="global.$IG_CON.$ActiveBuildCosts.count" counter="$abi">
+            <do_if value="global.$IG_CON.$ActiveBuildCosts.{$abi}.$Build == $bt">
+              <set_value name="$DupBuild" exact="true"/>
+              <break/>
+            </do_if>
+          </do_all>
+          <do_if value="not $DupBuild">
+            <set_value name="$modRes" exact="@$bSt.buildresources.{$bt}"/>
+            <do_if value="$modRes? and $modRes.count gt 0">
+              <set_value name="$modWares" exact="$modRes.list"/>
+              <set_value name="$modCost" exact="0Cr"/>
+              <do_all exact="$modWares.count" counter="$mwi">
+                <set_value name="$mw" exact="$modWares.{$mwi}"/>
+                <set_value name="$mCnt" exact="$modRes.{$mw}.count"/>
+                <do_if value="$mCnt gt 0">
+                  <set_value name="$modCost" operation="add" exact="$mCnt * [$mw.averageprice, 1Cr].max"/>
+                </do_if>
+              </do_all>
+              <do_if value="$modCost gt 0Cr">
+                <append_to_list name="global.$IG_CON.$ActiveBuildCosts" exact="table[$Build = $bt, $Cost = $modCost]"/>
+                <do_while value="global.$IG_CON.$ActiveBuildCosts.count gt 200">
+                  <remove_value name="global.$IG_CON.$ActiveBuildCosts.{1}"/>
+                </do_while>
+                <do_if value="global.$IG_CON_Cfg.$DebugLog">
+                  <debug_text text="'[IG_Consortium] BuildStarted mod ' + $bSt.knownname + ' est=' + ($modCost / 1Cr)L + 'Cr'" chance="100"/>
+                </do_if>
+              </do_if>
+            </do_if>
+          </do_if>
+        </do_if>
+      </actions>
+    </cue>
+
+    <!-- Real shipyard/wharf/equipment dock revenue tracking: new ships (construction + waiting job base) and upgrades/restocks -->
     <cue name="OnShipBuildFinished" instantiate="true" namespace="this">
       <conditions>
         <event_build_finished group="Init.$TrackedStations"/>
@@ -3672,14 +3753,53 @@
       <actions>
         <set_value name="$bSt" exact="event.object"/>
         <set_value name="$bt" exact="event.param3"/>
-        <do_if value="global.$IG_CON.$Stations.{$bSt}? and $bt.construction? and $bt.construction.exists and $bt.construction.isclass.ship">
-          <set_value name="$shipCost" exact="$bt.construction.buildresourcevalue"/>
-          <do_if value="$shipCost gt 0Cr">
+        <do_if value="not global.$IG_CON.$Stations.{$bSt}? and $bt.object? and global.$IG_CON.$Stations.{$bt.object}?">
+          <set_value name="$bSt" exact="$bt.object"/>
+        </do_if>
+        <do_if value="global.$IG_CON.$Stations.{$bSt}? and $bt.exists and not $bt.isexpansion and not $bt.isrecycleshipbuild">
+          <set_value name="$shipRev" exact="0Cr"/>
+          <set_value name="$buildKind" exact="''"/>
+          <do_if value="$bt.isshipbuild">
+            <set_value name="$shipObj" exact="@$bt.buildobject"/>
+            <do_if value="$shipObj? and $shipObj != null and $shipObj.exists and $shipObj.isclass.ship">
+              <do_if value="$bt.price? and $bt.price gt 0Cr">
+                <set_value name="$shipRev" exact="$bt.price"/>
+                <set_value name="$buildKind" exact="'ship_paid'"/>
+              </do_if>
+              <do_else>
+                <set_value name="$shipCost" exact="$shipObj.buildresourcevalue"/>
+                <do_if value="$shipCost gt 0Cr">
+                  <set_value name="$shipRev" exact="($shipCost * 115) / 100"/>
+                  <set_value name="$buildKind" exact="'ship_job'"/>
+                </do_if>
+              </do_else>
+            </do_if>
+          </do_if>
+          <do_elseif value="$bt.isshipmodification">
+            <set_value name="$modCostSnap" exact="0Cr"/>
+            <do_if value="global.$IG_CON.$ActiveBuildCosts? and global.$IG_CON.$ActiveBuildCosts.count gt 0">
+              <do_all exact="global.$IG_CON.$ActiveBuildCosts.count" counter="$abi" reverse="true">
+                <do_if value="global.$IG_CON.$ActiveBuildCosts.{$abi}.$Build == $bt">
+                  <set_value name="$modCostSnap" exact="global.$IG_CON.$ActiveBuildCosts.{$abi}.$Cost"/>
+                  <remove_value name="global.$IG_CON.$ActiveBuildCosts.{$abi}"/>
+                  <break/>
+                </do_if>
+              </do_all>
+            </do_if>
+            <do_if value="$bt.price? and $bt.price gt 0Cr">
+              <set_value name="$shipRev" exact="$bt.price"/>
+              <set_value name="$buildKind" exact="'mod_paid'"/>
+            </do_if>
+            <do_elseif value="$modCostSnap gt 0Cr">
+              <set_value name="$shipRev" exact="($modCostSnap * 115) / 100"/>
+              <set_value name="$buildKind" exact="'mod_ware'"/>
+            </do_elseif>
+          </do_elseif>
+          <do_if value="$shipRev gt 0Cr">
             <set_value name="$bRec" exact="global.$IG_CON.$Stations.{$bSt}"/>
             <do_if value="not $bRec.$BuildRevCycle?">
               <set_value name="$bRec.$BuildRevCycle" exact="0Cr"/>
             </do_if>
-            <set_value name="$shipRev" exact="($shipCost * 115) / 100"/>
             <set_value name="$bRec.$BuildRevCycle" operation="add" exact="$shipRev"/>
             <set_value name="$bRec.$TotalTurnover" operation="add" exact="$shipRev"/>
             <do_if value="$bRec.$Owner != null and global.$IG_CON.$Factions.{$bRec.$Owner}?">
@@ -3687,6 +3807,9 @@
             </do_if>
             <do_if value="$bRec.$Owner == faction.player">
               <set_value name="global.$IG_CON.$PlayerTurnover" operation="add" exact="$shipRev"/>
+            </do_if>
+            <do_if value="global.$IG_CON_Cfg.$DebugLog">
+              <debug_text text="'[IG_Consortium] BuildFinished ' + $buildKind + ' ' + $bSt.knownname + ' rev=' + ($shipRev / 1Cr)L + 'Cr'" chance="100"/>
             </do_if>
           </do_if>
         </do_if>
@@ -4046,11 +4169,15 @@
           </do_elseif>
         </do_all>
         <!-- Symmetric progressive member dues for player (no extra debt ledger; missed cycle sets -10 CreditScore) -->
+        <set_value name="$pCycleDuesPaid" exact="0Cr"/>
+        <set_value name="$pCycleDuesDue" exact="0Cr"/>
         <do_if value="global.$IG_CON.$PlayerMember and global.$IG_CON.$Factions.{faction.player}?">
           <set_value name="$pDueRec" exact="global.$IG_CON.$Factions.{faction.player}"/>
           <do_if value="$pDueRec.$AssetsVal gt 0Cr">
             <set_value name="$pDue" exact="[[($pDueRec.$AssetsVal * 15) / 10000, 50000Cr].max, 500000Cr].min"/>
             <set_value name="$pPaidDue" exact="[$pDue, player.money].min"/>
+            <set_value name="$pCycleDuesDue" exact="$pDue"/>
+            <set_value name="$pCycleDuesPaid" exact="$pPaidDue"/>
             <do_if value="$pPaidDue gt 0Cr">
               <transfer_money from="faction.player" to="faction.ownerless" amount="$pPaidDue"/>
               <set_value name="global.$IG_CON.$GuaranteeFund" operation="add" exact="$pPaidDue"/>
@@ -4077,6 +4204,9 @@
         <set_value name="$TotalEarned" exact="0Cr"/>
         <set_value name="$TotalPaid" exact="0Cr"/>
         <set_value name="$TotalClearing" exact="0Cr"/>
+        <set_value name="$PlayerDivGross" exact="0Cr"/>
+        <set_value name="$PlayerClearing" exact="0Cr"/>
+        <set_value name="$PlayerDivItems" exact="[]"/>
         <set_value name="$TotalDivShortfall" exact="0Cr"/>
         <set_value name="$PlayerIpoDist" exact="[]"/>
         <set_value name="$ActiveEffects" exact="global.$IG_CON.$Council.$Effects"/>
@@ -4242,6 +4372,9 @@
                     <set_value name="$TotalClearing" operation="add" exact="$mClr"/>
                     <do_if value="$CtrlFac == faction.player">
                       <set_value name="$TotalEarned" operation="add" exact="$MgmtPay - $mClr"/>
+                      <set_value name="$PlayerDivGross" operation="add" exact="$MgmtPay"/>
+                      <set_value name="$PlayerClearing" operation="add" exact="$mClr"/>
+                      <append_to_list name="$PlayerDivItems" exact="table[$Station = $st, $Key = $st.idcode, $Name = $rec.$Name, $Sector = (if ($rec.$Sector != null and $rec.$Sector.exists) then $rec.$Sector.knownname else '?'), $Pct = $rec.$PlayerPct, $Gross = $MgmtPay, $Clr = $mClr, $Kind = 'mgmt']"/>
                     </do_if>
                     <do_elseif value="global.$IG_CON.$Factions.{$CtrlFac}?">
                       <set_value name="global.$IG_CON.$Factions.{$CtrlFac}.$Treasury" operation="add" exact="$MgmtPay - $mClr"/>
@@ -4357,6 +4490,9 @@
                     <set_value name="$Clr" exact="($PayP * global.$IG_CON_Cfg.$ClearingFeePct) / 100"/>
                     <set_value name="$TotalClearing" operation="add" exact="$Clr"/>
                     <set_value name="$TotalEarned" operation="add" exact="$PayP - $Clr"/>
+                    <set_value name="$PlayerDivGross" operation="add" exact="$PayP"/>
+                    <set_value name="$PlayerClearing" operation="add" exact="$Clr"/>
+                    <append_to_list name="$PlayerDivItems" exact="table[$Station = $st, $Key = $st.idcode, $Name = $rec.$Name, $Sector = (if ($rec.$Sector != null and $rec.$Sector.exists) then $rec.$Sector.knownname else '?'), $Pct = $rec.$PlayerPct, $Gross = $PayP, $Clr = $Clr, $Kind = 'div']"/>
                   </do_if>
                 </do_if>
               </do_if>
@@ -4562,6 +4698,11 @@
         <set_value name="global.$IG_CON.$LastDivIncome" exact="$TotalEarned"/>
         <set_value name="global.$IG_CON.$LastDivPaid" exact="$ActualTotalPaid"/>
         <set_value name="global.$IG_CON.$LastClearingPaid" exact="$TotalClearing"/>
+        <set_value name="global.$IG_CON.$LastPlayerDivGross" exact="$PlayerDivGross"/>
+        <set_value name="global.$IG_CON.$LastPlayerClearing" exact="$PlayerClearing"/>
+        <set_value name="global.$IG_CON.$LastPlayerDuesPaid" exact="$pCycleDuesPaid"/>
+        <set_value name="global.$IG_CON.$LastPlayerDuesDue" exact="$pCycleDuesDue"/>
+        <set_value name="global.$IG_CON.$LastPlayerDivItems" exact="$PlayerDivItems"/>
 
         <do_if value="$TotalEarned gt 0Cr or $TotalPaid gt 0Cr">
           <set_value name="$NotifyText" exact="{998422, 9001}.[($TotalEarned / 1Cr)i, ($ActualTotalPaid / 1Cr)i, ($TotalClearing / 1Cr)i]"/>
@@ -5163,7 +5304,12 @@
                 $Label = $ResLabel,
                 $CyclesLeft = 3
               ]"/>
-              <set_value name="$NotifyText" exact="{998422, 9023}.[$ResLabel, ($SubSpent / 1Cr)i, 25]"/>
+              <do_if value="$SubSpent gt 0Cr">
+                <set_value name="$NotifyText" exact="{998422, 9023}.[$ResLabel, ($SubSpent / 1Cr)L, 25]"/>
+              </do_if>
+              <do_else>
+                <set_value name="$NotifyText" exact="{998422, 9069}.[$ResLabel]"/>
+              </do_else>
               <include_actions ref="Lib_Notify"/>
             </do_elseif>
             <do_elseif value="$c.$Type == 'tariff'">
@@ -5199,7 +5345,12 @@
                 $CyclesLeft = 3,
                 $BountyLeft = 2000000Cr
               ]"/>
-              <set_value name="$NotifyText" exact="{998422, 9024}.[$ResLabel, ($DefSpent / 1Cr)i, 28]"/>
+              <do_if value="$DefSpent gt 0Cr">
+                <set_value name="$NotifyText" exact="{998422, 9024}.[$ResLabel, ($DefSpent / 1Cr)L, 28]"/>
+              </do_if>
+              <do_else>
+                <set_value name="$NotifyText" exact="{998422, 9070}.[$ResLabel]"/>
+              </do_else>
               <include_actions ref="Lib_Notify"/>
             </do_elseif>
             <do_else>
@@ -5275,6 +5426,27 @@
                   </do_if>
                 </do_if>
               </do_all>
+              <do_if value="$WarProposer == null">
+                <do_all exact="global.$IG_CON.$FactionList.count" counter="$wpi">
+                  <do_if value="$WarProposer == null">
+                    <set_value name="$wpf" exact="global.$IG_CON.$FactionList.{$wpi}"/>
+                    <set_value name="$wpfr" exact="global.$IG_CON.$Factions.{$wpf}"/>
+                    <do_if value="$wpf != faction.player and $wpf != $WarAggressor and $wpfr.$MemberStatus == 'member' and $wpfr.$SanctionedCycles le 0">
+                      <set_value name="$WarProposer" exact="$wpf"/>
+                    </do_if>
+                  </do_if>
+                </do_all>
+              </do_if>
+              <do_if value="$WarProposer == null">
+                <do_all exact="global.$IG_CON.$FactionList.count" counter="$wpi">
+                  <do_if value="$WarProposer == null">
+                    <set_value name="$wpf" exact="global.$IG_CON.$FactionList.{$wpi}"/>
+                    <do_if value="$wpf != faction.player and $wpf != $WarAggressor and global.$IG_CON.$Factions.{$wpf}.$MemberStatus == 'member'">
+                      <set_value name="$WarProposer" exact="$wpf"/>
+                    </do_if>
+                  </do_if>
+                </do_all>
+              </do_if>
               <set_value name="$PickWarRes" exact="if global.$IG_CON.$Factions.{$WarAggressor}.$SanctionedCycles gt 0 then 'expulsion' else 'sanctions'"/>
               <signal_cue_instantly cue="md.IG_Consortium.Propose_Resolution" param="table[
                 $Type = $PickWarRes,
@@ -7233,6 +7405,29 @@
             <set_value name="$DivArrToP" operation="add" exact="global.$IG_CON.$Factions.{$dafUI}.$DivArrears.{faction.player}"/>
           </do_if>
         </do_all>
+        <set_value name="$lastPDivGross" exact="if global.$IG_CON.$LastPlayerDivGross? then global.$IG_CON.$LastPlayerDivGross else 0Cr"/>
+        <set_value name="$lastPClr" exact="if global.$IG_CON.$LastPlayerClearing? then global.$IG_CON.$LastPlayerClearing else 0Cr"/>
+        <set_value name="$lastPIpoPaid" exact="if global.$IG_CON.$LastDivPaid? then global.$IG_CON.$LastDivPaid else 0Cr"/>
+        <set_value name="$lastPDuesPaid" exact="if global.$IG_CON.$LastPlayerDuesPaid? then global.$IG_CON.$LastPlayerDuesPaid else 0Cr"/>
+        <set_value name="$lastPDuesDue" exact="if global.$IG_CON.$LastPlayerDuesDue? then global.$IG_CON.$LastPlayerDuesDue else 0Cr"/>
+        <set_value name="$lastDivItemsOut" exact="[]"/>
+        <do_if value="global.$IG_CON.$LastPlayerDivItems?">
+          <do_all exact="global.$IG_CON.$LastPlayerDivItems.count" counter="$dliUI">
+            <set_value name="$di" exact="global.$IG_CON.$LastPlayerDivItems.{$dliUI}"/>
+            <set_value name="$diSt" exact="if ($di.$Station? and @$di.$Station.exists) then $di.$Station else null"/>
+            <append_to_list name="$lastDivItemsOut" exact="table[
+              $comp = $diSt,
+              $key = (if $di.$Key? then $di.$Key else ''),
+              $name = (if $di.$Name? then $di.$Name else '?'),
+              $sector = (if $di.$Sector? then $di.$Sector else '?'),
+              $pct = (if $di.$Pct? then $di.$Pct else 0),
+              $grossCr = ($di.$Gross / 1Cr)f,
+              $clrCr = ($di.$Clr / 1Cr)f,
+              $netCr = (($di.$Gross - $di.$Clr) / 1Cr)f,
+              $kind = (if $di.$Kind? then $di.$Kind else 'div')
+            ]"/>
+          </do_all>
+        </do_if>
         <set_value name="$portOut" exact="table[
           $heldStakes = $heldOut,
           $playerStations = $pStOut,
@@ -7255,7 +7450,14 @@
           $bondsPrincipalCr = ($Bonds.$Principal / 1Cr)f,
           $bondsCapCr = 40000000,
           $bondsCouponPct = ($Bonds.$CouponBps)f / 100.0,
-          $bondsInfBonus = $Bonds.$InfBonus
+          $bondsInfBonus = $Bonds.$InfBonus,
+          $lastDivGrossCr = ($lastPDivGross / 1Cr)f,
+          $lastPlayerClearingCr = ($lastPClr / 1Cr)f,
+          $lastIpoPaidCr = ($lastPIpoPaid / 1Cr)f,
+          $lastDuesPaidCr = ($lastPDuesPaid / 1Cr)f,
+          $lastDuesDueCr = ($lastPDuesDue / 1Cr)f,
+          $lastNetCr = (($lastPDivGross - $lastPClr - $lastPIpoPaid - $lastPDuesPaid) / 1Cr)f,
+          $lastDivItems = $lastDivItemsOut
         ]"/>
 
         <!-- 4. Senate & Members -->
@@ -7688,6 +7890,11 @@
           $ownedStakesCount = global.$IG_CON.$OwnedStakesCount,
           $auctionCount = global.$IG_CON.$Auctions.count,
           $lastDivNetCr = ((global.$IG_CON.$LastDivIncome - global.$IG_CON.$LastDivPaid) / 1Cr)f,
+          $enabled = (if global.$IG_CON_Cfg.$Enabled then 1 else 0),
+          $cycleMinutes = global.$IG_CON_Cfg.$CycleMinutes,
+          $nextCycleSec = [((global.$IG_CON.$NextCycleTime - player.age) / 1s)i, 0].max,
+          $notifyPlayer = (if global.$IG_CON_Cfg.$NotifyPlayer then 1 else 0),
+          $debugLog = (if global.$IG_CON_Cfg.$DebugLog then 1 else 0),
           $warShock = (if global.$IG_CON_Cfg.$WarShockEnabled then 1 else 0),
           $antitrustEnabled = (if global.$IG_CON_Cfg.$AntitrustEnabled then 1 else 0),
           $useSimpleFallback = (if global.$IG_CON_Cfg.$UseSimpleMenuFallback then 1 else 0),
@@ -8287,10 +8494,26 @@
       <actions>
         <include_actions ref="Lib_Ensure_Defaults"/>
         <set_value name="$k" exact="event.param3"/>
-        <do_if value="$k == '$WarShockEnabled' or $k == '$AntitrustEnabled' or $k == '$UseSimpleMenuFallback' or $k == '$ShowTopLevelBtn'">
+        <do_if value="$k == '$Enabled' or $k == '$NotifyPlayer' or $k == '$DebugLog' or $k == '$WarShockEnabled' or $k == '$AntitrustEnabled' or $k == '$UseSimpleMenuFallback' or $k == '$ShowTopLevelBtn'">
           <set_value name="global.$IG_CON_Cfg.{$k}" exact="not global.$IG_CON_Cfg.{$k}"/>
           <do_if value="$k == '$ShowTopLevelBtn'">
             <raise_lua_event name="'IG_Consortium.SetTopLevel'" param="if global.$IG_CON_Cfg.$ShowTopLevelBtn then '1' else '0'"/>
+          </do_if>
+        </do_if>
+        <signal_cue_instantly cue="Build_UI_Snapshot" param="table[$OpenMenu = false]"/>
+      </actions>
+    </cue>
+
+    <cue name="OnCmd_OptCycle" instantiate="true" namespace="this">
+      <conditions><event_ui_triggered screen="'IG_Consortium'" control="'Cmd_OptCycle'"/></conditions>
+      <actions>
+        <include_actions ref="Lib_Ensure_Defaults"/>
+        <set_value name="$delta" exact="if (typeof event.param3 == datatype.string) then 0 else (event.param3)i"/>
+        <do_if value="$delta != 0">
+          <set_value name="global.$IG_CON_Cfg.$CycleMinutes" exact="[[global.$IG_CON_Cfg.$CycleMinutes + $delta, 5].max, 60].min"/>
+          <set_value name="$maxNext" exact="player.age + (global.$IG_CON_Cfg.$CycleMinutes * 1min)"/>
+          <do_if value="global.$IG_CON.$NextCycleTime gt $maxNext">
+            <set_value name="global.$IG_CON.$NextCycleTime" exact="$maxNext"/>
           </do_if>
         </do_if>
         <signal_cue_instantly cue="Build_UI_Snapshot" param="table[$OpenMenu = false]"/>

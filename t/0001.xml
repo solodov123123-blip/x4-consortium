@@ -171,6 +171,15 @@
     <t id="1643">Tender offer rejected: profitable station and wealthy holders declined +15% buyout.</t>
     <t id="1644">WARNING: LTV %s%% &gt; 80%%! Repay part of your loan before maturity.</t>
     <t id="1645">NPC dividend arrears owed to you: %s Cr</t>
+    <t id="1646">Last Cycle P&amp;L</t>
+    <t id="1647">Dividends &amp; Mgmt Fees \(gross\)</t>
+    <t id="1648">Clearing Fee \(player\)</t>
+    <t id="1649">IPO Dividends Paid</t>
+    <t id="1650">Member Dues</t>
+    <t id="1651">Net Cycle Result</t>
+    <t id="1652">No dividend payouts recorded last cycle.</t>
+    <t id="1653">Mgmt</t>
+    <t id="1654">Gross: %s Cr | Clearing: %s Cr</t>
 
     <!-- Auctions -->
     <t id="1701">Active Consortium Auctions</t>
@@ -401,6 +410,8 @@
     <t id="2174">&lt;&lt; All Stations \(Exchange\)</t>
     <t id="2175">Station Focus</t>
     <t id="2176">Center the galaxy map on this station</t>
+    <t id="2177">Next cycle: %s \(every %s min\)</t>
+    <t id="2178">Paused</t>
 
     <!-- Notifications & Logbook -->
     <t id="9001">Consortium Dividend Report: +%s Cr received \(%s Cr IPO dividends paid, %s Cr clearing\).</t>
@@ -479,6 +490,9 @@
     <t id="9065">Hostile takeover: %s acquired %s from %s \(diplomatic fallout\).</t>
     <t id="9066">Consortium member dues paid: -%s Cr to Guarantee Fund.</t>
     <t id="9067">Consortium dues missed: paid %s / %s Cr \(-10 Credit Score this cycle\).</t>
+    <t id="9068">IPO delisting overdraft: Guarantee Fund advanced %s Cr to buy back %s shares \(loan rate %s%%/cycle\).</t>
+    <t id="9069">Senate passed %s: 5%% trade prefs active \(no tender opened - cap, no deficit, or low fund\).</t>
+    <t id="9070">Senate passed %s: combat bounties active \(no shipyard tender opened - cap, no deficit, or low fund\).</t>
 
     <!-- Guide Tab & Tooltips -->
     <t id="1107">Guide</t>

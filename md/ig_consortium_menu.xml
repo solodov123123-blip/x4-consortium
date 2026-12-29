@@ -266,7 +266,16 @@
       <actions>
         <do_if value="event.param.$echo?">
           <set_value name="$k" exact="event.param.$echo"/>
-          <set_value name="global.$IG_CON_Cfg.{$k}" exact="(event.param.$value)i"/>
+          <do_if value="$k == '$CycleMinutes'">
+            <set_value name="global.$IG_CON_Cfg.$CycleMinutes" exact="[[(event.param.$value)i, 5].max, 60].min"/>
+            <set_value name="$maxNext" exact="player.age + (global.$IG_CON_Cfg.$CycleMinutes * 1min)"/>
+            <do_if value="global.$IG_CON.$NextCycleTime gt $maxNext">
+              <set_value name="global.$IG_CON.$NextCycleTime" exact="$maxNext"/>
+            </do_if>
+          </do_if>
+          <do_else>
+            <set_value name="global.$IG_CON_Cfg.{$k}" exact="(event.param.$value)i"/>
+          </do_else>
         </do_if>
         <signal_cue_instantly cue="md.Simple_Menu_API.Refresh_Menu"/>
       </actions>

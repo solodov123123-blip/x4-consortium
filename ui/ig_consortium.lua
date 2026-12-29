@@ -12,7 +12,7 @@ if okFfi and ffi then
 end
 
 local Consortium = {
-  version = "0.7.3",
+  version = "0.7.7",
   hasExtraUI = false,
   hasLuaLog = false,
 }

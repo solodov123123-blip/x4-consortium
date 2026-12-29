@@ -1,4 +1,4 @@
--- Consortium (ig_consortium) Unified Native X4 Helper UI (v0.7.3)
+-- Consortium (ig_consortium) Unified Native X4 Helper UI (v0.7.7)
 -- Combines the full Consortium Terminal (Exchange, Portfolio/IPO, Senate,
 -- Auctions/Tenders, Settings) and all 4 Analytics & Charts sub-tabs
 -- (Macro & Fund, Influence Race, Station Dynamics, Cross-Holdings Network)
@@ -160,6 +160,13 @@ end
 
 local function fmtCrNoUnit(cr)
   return (fmtCrShort(cr):gsub(" Cr$", ""))
+end
+
+local function fmtCountdown(sec)
+  local s = math.max(0, math.floor(num(sec, 0)))
+  local m = math.floor(s / 60)
+  local rem = s % 60
+  return string.format("%02d:%02d", m, rem)
 end
 
 local function colorOf(key, fallback)
@@ -555,6 +562,11 @@ local function loadSnapshot()
     ownedStakesCount = num(raw.ownedStakesCount, 0),
     auctionCount = num(raw.auctionCount, 0),
     lastDivNetCr = num(raw.lastDivNetCr, 0),
+    enabled = num(raw.enabled, 1),
+    cycleMinutes = num(raw.cycleMinutes, 15),
+    nextCycleSec = num(raw.nextCycleSec, 0),
+    notifyPlayer = num(raw.notifyPlayer, 1),
+    debugLog = num(raw.debugLog, 0),
     warShock = num(raw.warShock, 1),
     antitrustEnabled = num(raw.antitrustEnabled, 1),
     useSimpleFallback = num(raw.useSimpleFallback, 0),
@@ -798,11 +810,13 @@ local function createHeader(x, y, width)
   local kr = htbl:addRow(false, { fixed = true, bgColor = colorOf("row_background_unselectable") })
   if view then
     local memCol = (view.playerMember == 1) and colorOf("text_positive") or colorOf("text_warning")
+    local cycleTimer = (view.enabled == 1) and fmtCountdown(view.nextCycleSec) or t(2178)
+    local cycleTip = (view.enabled == 1) and tf(2177, cycleTimer, view.cycleMinutes) or t(2178)
     kr[1]:createText(view.tierText .. "  (" .. view.playerStatusText .. ")", { halign = "left", color = memCol, mouseOverText = t(2301) })
     kr[2]:createText(t(2166) .. ": " .. tostring(view.playerInfPct) .. "% (#" .. tostring(view.playerRank) .. ")", { halign = "center", color = colorOf("graph_data_5"), mouseOverText = t(2302) })
     kr[3]:createText(t(2165) .. ": " .. fmtCrShort(view.portfolioCr), { halign = "center", color = colorOf("graph_data_4"), mouseOverText = t(2303) })
     kr[4]:createText(t(2164) .. ": " .. fmtCrShort(view.playerMoneyCr), { halign = "center", color = colorOf("text_positive"), mouseOverText = t(2304) })
-    kr[5]:setColSpan(2):createText(t(2110) .. ": " .. fmtCrShort(view.fundCr) .. "  |  C" .. tostring(view.cycle), { halign = "right", color = colorOf("transactionlog_graph_data"), mouseOverText = t(2305) })
+    kr[5]:setColSpan(2):createText(t(2110) .. ": " .. fmtCrShort(view.fundCr) .. "  |  C" .. tostring(view.cycle) .. " (" .. cycleTimer .. ")", { halign = "right", color = (view.enabled == 1) and colorOf("transactionlog_graph_data") or colorOf("text_warning"), mouseOverText = t(2305) .. "\n" .. cycleTip })
 
     if view.antitrustActive == 1 and view.antitrustLeaderIsPlayer == 1 then
       local ar = htbl:addRow(false, { fixed = true, bgColor = { r = 90, g = 25, b = 15, a = 86, glow = 0 } })
@@ -1462,11 +1476,81 @@ local function renderPortfolioTab(x, y, width, height)
     addNoticeRow(fTbl, 3, tf(1645, fmtCrNoUnit(p.divArrearsToPlayerCr)), colorOf("text_warning"))
   end
 
-  local divRow = fTbl:addRow(false, {})
-  divRow[1]:setColSpan(3):createText(tf(1611, fmtCrNoUnit(view.portfolioCr), fmtCrNoUnit(view.lastDivNetCr)), {
-    halign = "center",
-    color = (view.lastDivNetCr >= 0) and colorOf("text_positive") or colorOf("text_negative"),
-  })
+  -- Last Cycle Player P&L Breakdown (gross - clearing - IPO - dues = net)
+  addSectionHeader(fTbl, 3, t(1646), "row_title_background")
+  local divGross = num(p.lastDivGrossCr, 0)
+  local plrClr = num(p.lastPlayerClearingCr, 0)
+  local ipoPaid = num(p.lastIpoPaidCr, 0)
+  local duesPaid = num(p.lastDuesPaidCr, 0)
+  local duesDue = num(p.lastDuesDueCr, 0)
+  local netCycle = num(p.lastNetCr, divGross - plrClr - ipoPaid - duesPaid)
+  local rawDivItems = (type(p.lastDivItems) == "table") and p.lastDivItems or {}
+
+  if divGross <= 0 and plrClr <= 0 and ipoPaid <= 0 and duesPaid <= 0 and duesDue <= 0 and #rawDivItems == 0 then
+    addNoticeRow(fTbl, 3, t(1652))
+  else
+    local rGross = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
+    rGross[1]:setColSpan(2):createText(t(1647))
+    rGross[3]:createText((divGross > 0 and "+" or "") .. fmtCrShort(divGross), { halign = "right", color = (divGross > 0) and colorOf("text_positive") or colorOf("text_inactive") })
+
+    if plrClr > 0 then
+      local rClr = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
+      rClr[1]:setColSpan(2):createText(t(1648))
+      rClr[3]:createText("-" .. fmtCrShort(plrClr), { halign = "right", color = colorOf("text_negative") })
+    end
+
+    if ipoPaid > 0 then
+      local rIpo = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
+      rIpo[1]:setColSpan(2):createText(t(1649))
+      rIpo[3]:createText("-" .. fmtCrShort(ipoPaid), { halign = "right", color = colorOf("text_negative") })
+    end
+
+    if duesPaid > 0 or duesDue > 0 then
+      local rDue = fTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
+      rDue[1]:setColSpan(2):createText(t(1650))
+      if duesPaid < duesDue then
+        rDue[3]:createText("-" .. fmtCrNoUnit(duesPaid) .. " / " .. fmtCrNoUnit(duesDue) .. " Cr", { halign = "right", color = colorOf("text_warning") })
+      else
+        rDue[3]:createText("-" .. fmtCrShort(duesPaid), { halign = "right", color = colorOf("text_negative") })
+      end
+    end
+
+    local rNet = fTbl:addRow(false, { bgColor = colorOf("row_background_selected") })
+    rNet[1]:setColSpan(2):createText(t(1651), { color = colorOf("text_normal") })
+    rNet[3]:createText((netCycle > 0 and "+" or "") .. fmtCrShort(netCycle), {
+      halign = "right",
+      color = (netCycle >= 0) and colorOf("text_positive") or colorOf("text_negative"),
+    })
+
+    if #rawDivItems > 0 then
+      local sortedItems = {}
+      for _, it in ipairs(rawDivItems) do
+        sortedItems[#sortedItems + 1] = it
+      end
+      table.sort(sortedItems, function(a, b)
+        return num(a.netCr, 0) > num(b.netCr, 0)
+      end)
+      local limit = math.min(#sortedItems, 10)
+      for i = 1, limit do
+        local it = sortedItems[i]
+        local itName = tostring(it.name or "?")
+        local itSec = tostring(it.sector or "?")
+        local itKind = tostring(it.kind or "div")
+        local itTag = (itKind == "mgmt") and ("[" .. t(1653) .. "]") or (tostring(num(it.pct, 0)) .. "%")
+        local itTip = itName .. " (" .. itSec .. ")\n" .. tf(1654, fmtCrNoUnit(it.grossCr), fmtCrNoUnit(it.clrCr))
+        local itKey = tostring(it.key or "")
+        local ir = fTbl:addRow(itKey ~= "", {})
+        if itKey ~= "" then
+          ir[1]:createButton({ bgColor = { r = 0, g = 0, b = 0, a = 0, glow = 0 }, mouseOverText = itTip }):setText(itName .. " (" .. itSec .. ")", { halign = "left" })
+          ir[1].handlers.onClick = function() emitCmd("Cmd_SelectStation", itKey) end
+        else
+          ir[1]:createText(itName .. " (" .. itSec .. ")", { mouseOverText = itTip })
+        end
+        ir[2]:createText(itTag, { halign = "right", color = (itKind == "mgmt") and colorOf("text_warning") or colorOf("text_inactive"), mouseOverText = itTip })
+        ir[3]:createText("+" .. fmtCrShort(it.netCr), { halign = "right", color = colorOf("text_positive"), mouseOverText = itTip })
+      end
+    end
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -2346,24 +2430,38 @@ local function renderSettingsTab(x, y, width, height)
   local rightX = x + leftW + gap
   local rightW = width - leftW - gap
 
-  local sTbl = addPanelTable(2, {
+  local sTbl = addPanelTable(4, {
     tabOrder = 3, x = x, y = y, width = leftW, maxVisibleHeight = height, reserveScrollBar = true,
   })
-  -- variable width for reserveScrollBar: sTbl:setColWidthPercent(1, 72)
-  sTbl:setColWidthPercent(2, 28)
-  addSectionHeader(sTbl, 2, t(1105))
+  -- variable width for reserveScrollBar: sTbl:setColWidthPercent(1, 70)
+  sTbl:setColWidthPercent(2, 7)
+  sTbl:setColWidthPercent(3, 16)
+  sTbl:setColWidthPercent(4, 7)
+  addSectionHeader(sTbl, 4, t(1105))
 
   local function addOptRow(labelId, tipId, btnText, onClickFn, btnColor)
     local r = sTbl:addRow(true, {})
     r[1]:createText(t(labelId), { mouseOverText = tipId and t(tipId) or "" })
-    r[2]:createButton({ bgColor = btnColor or colorOf("button_background_default") }):setText(btnText, { halign = "center" })
+    r[2]:setColSpan(3):createButton({ bgColor = btnColor or colorOf("button_background_default") }):setText(btnText, { halign = "center" })
     r[2].handlers.onClick = onClickFn
   end
 
+  addOptRow(1901, 1902, (view.enabled == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$Enabled") end, (view.enabled == 1) and colorOf("row_background_selected") or nil)
   addOptRow(1903, 1904, tf(1922, view.shareStep), function() emitCmd("Cmd_OptStep", "") end)
   addOptRow(1923, 1924, tf(1925, view.clearingFeePct), function() emitCmd("Cmd_OptClearing", "") end)
+
+  local cycR = sTbl:addRow(true, {})
+  cycR[1]:createText(t(1905), { mouseOverText = t(1906) })
+  cycR[2]:createButton({ active = (view.cycleMinutes > 5), mouseOverText = t(1906) }):setText("-", { halign = "center" })
+  cycR[2].handlers.onClick = function() emitCmd("Cmd_OptCycle", -5) end
+  cycR[3]:createText(tostring(view.cycleMinutes) .. t(1010), { halign = "center", mouseOverText = t(1906) })
+  cycR[4]:createButton({ active = (view.cycleMinutes < 60), mouseOverText = t(1906) }):setText("+", { halign = "center" })
+  cycR[4].handlers.onClick = function() emitCmd("Cmd_OptCycle", 5) end
+
+  addOptRow(1911, 1912, (view.notifyPlayer == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$NotifyPlayer") end, (view.notifyPlayer == 1) and colorOf("row_background_selected") or nil)
   addOptRow(1907, 1908, (view.warShock == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$WarShockEnabled") end, (view.warShock == 1) and colorOf("row_background_selected") or nil)
   addOptRow(1909, 1910, (view.antitrustEnabled == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$AntitrustEnabled") end, (view.antitrustEnabled == 1) and colorOf("row_background_selected") or nil)
+  addOptRow(1913, 1914, (view.debugLog == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$DebugLog") end, (view.debugLog == 1) and colorOf("row_background_selected") or nil)
   addOptRow(2162, 2163, (view.useSimpleFallback == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$UseSimpleMenuFallback") end, (view.useSimpleFallback == 1) and colorOf("row_background_selected") or nil)
   addOptRow(1926, 1927, (view.showTopLevelBtn == 1) and t(1005) or t(1006), function() emitCmd("Cmd_OptToggle", "$ShowTopLevelBtn") end, (view.showTopLevelBtn == 1) and colorOf("row_background_selected") or nil)
   addOptRow(1915, 1916, t(1915), function() emitCmd("Cmd_ForceScan", "") end)
@@ -2377,7 +2475,10 @@ local function renderSettingsTab(x, y, width, height)
   ir1[1]:createText(tf(1211, view.stationCount, view.ownedStakesCount, view.auctionCount, view.cycle), { wordwrap = true })
   local ir2 = iTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
   ir2[1]:createText(tf(1212, fmtCrNoUnit(view.fundCr), view.clearingFeePct, view.memberCount, view.playerStatusText), { wordwrap = true })
-  local ir3 = iTbl:addRow(false, {})
+  local irT = iTbl:addRow(false, {})
+  local cycleTxt = (view.enabled == 1) and tf(2177, fmtCountdown(view.nextCycleSec), view.cycleMinutes) or t(2178)
+  irT[1]:createText(cycleTxt, { color = (view.enabled == 1) and colorOf("transactionlog_graph_data") or colorOf("text_warning") })
+  local ir3 = iTbl:addRow(false, { bgColor = colorOf("row_background_unselectable") })
   ir3[1]:createText("Lua Bridge: " .. view.bridgeStatus .. "  |  ExtraUI: " .. ((view.hasExtraUI == 1) and "ON" or "OFF"), { color = colorOf("text_inactive") })
 end
 
@@ -2637,7 +2738,7 @@ local function onUIReady()
 end
 
 local Analytics = {
-  version = "0.7.1",
+  version = "0.7.6",
   menu = menu,
 }
 
