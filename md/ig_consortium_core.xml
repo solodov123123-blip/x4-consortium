@@ -6079,7 +6079,7 @@
                 <set_value name="$OldOwner" exact="$Rec.$Owner"/>
                 <set_value name="$oldOwnerRec" exact="if global.$IG_CON.$Factions.{$OldOwner}? then global.$IG_CON.$Factions.{$OldOwner} else null"/>
                 <set_value name="$oldRel" exact="faction.player.relationto.{$OldOwner}"/>
-                <set_value name="$IsHostileAcq" exact="($oldRel lt 0.15) or $Rec.$IsStrategic or ($oldOwnerRec != null and $oldOwnerRec.$Bloc == 'protectionist')"/>
+                <set_value name="$IsHostileAcq" exact="($oldRel lt 0.032) or $Rec.$IsStrategic or ($oldOwnerRec != null and $oldOwnerRec.$Bloc == 'protectionist')"/>
                 <transfer_money from="faction.player" to="faction.ownerless" amount="$Fee"/>
                 <set_value name="global.$IG_CON.$GuaranteeFund" operation="add" exact="$TransferFee"/>
                 <set_value name="$NpcPaidSq" exact="0Cr"/>
@@ -6109,13 +6109,21 @@
                     <set_value name="$oldOwnerRec.$Treasury" operation="add" exact="$Rec.$CapexReserve"/>
                     <set_value name="$oldOwnerRec.$CycleMarketNet" operation="add" exact="$Rec.$CapexReserve"/>
                   </do_if>
-                  <do_if value="$IsHostileAcq">
-                    <set_value name="$RelPen" exact="if $Rec.$IsStrategic then -0.06 else -0.03"/>
+                  <!-- X4 raw relation is logarithmic: raw = 0.001 * 10^(UI/10).
+                       Scale drop in UI points: -4 (strategic hostile), -3 (hostile), -1 (friendly).
+                       Clamp above -0.009 (-9.5 UI) so a buyout alone never flips a non-war faction hostile (-10 UI). -->
+                  <set_value name="$DropFactor" exact="if $IsHostileAcq then (if $Rec.$IsStrategic then 0.602 else 0.499) else 0.206"/>
+                  <set_value name="$RelPen" exact="if $oldRel gt 0.001 then -($oldRel * $DropFactor) else (if $IsHostileAcq then (if $Rec.$IsStrategic then -0.002 else -0.001) else -0.0005)"/>
+                  <do_if value="$oldRel + $RelPen lt -0.009">
+                    <set_value name="$RelPen" exact="[-0.009 - $oldRel, 0.0].min"/>
+                  </do_if>
+                  <do_if value="$RelPen lt 0.0">
                     <add_faction_relation faction="faction.player" otherfaction="$OldOwner" value="$RelPen" reason="relationchangereason.missionfailed"/>
+                  </do_if>
+                  <do_if value="$IsHostileAcq">
                     <set_value name="$oldOwnerRec.$TrustPlayer" exact="[$oldOwnerRec.$TrustPlayer - 15, -30].max"/>
                   </do_if>
                   <do_else>
-                    <add_faction_relation faction="faction.player" otherfaction="$OldOwner" value="-0.01" reason="relationchangereason.missionfailed"/>
                     <set_value name="$oldOwnerRec.$TrustPlayer" exact="[$oldOwnerRec.$TrustPlayer - 5, -30].max"/>
                   </do_else>
                 </do_if>
